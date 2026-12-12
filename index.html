@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>よつどもえ ― 市街模擬戦</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="marks"></div>
+<div id="cine"><i></i><i></i></div>
+<div id="hud" class="hide">
+  <div id="scope" class="hide"><div class="lens">
+    <svg viewBox="-500 -500 1000 1000" aria-hidden="true">
+      <circle r="497" class="ring"/>
+      <path class="post" d="M-500 0H-170M170 0H500M0 170V500M0 -500V-170"/>
+      <path class="thin" d="M-170 0H-9M9 0H170M0 -170V-9M0 9V170"/>
+      <g class="dot"><circle cx="-120" r="4"/><circle cx="-80" r="4"/><circle cx="-40" r="4"/><circle cx="40" r="4"/><circle cx="80" r="4"/><circle cx="120" r="4"/><circle cy="-120" r="4"/><circle cy="-80" r="4"/><circle cy="-40" r="4"/></g>
+      <path class="thin" d="M-26 50H26M-20 90H20M-14 130H14"/>
+      <circle r="3.5" class="mid"/>
+    </svg>
+    <span class="mag"></span><span class="rng"></span>
+  </div></div>
+  <div id="cross" class="hide"><i></i><span></span></div>
+  <div id="lockHint" class="hide">クリックで操作開始（マウスで見回す）</div>
+  <div id="top">
+    <div id="clock"></div>
+    <div id="scores"></div>
+  </div>
+  <div id="radarBox"><canvas id="radar" width="880" height="880"></canvas><div id="radarCap"></div></div>
+  <div id="oplog"></div>
+  <div id="booth"><h4>実況席 <small>実況 早瀬 ／ 解説 黒部</small></h4><div class="lines"></div></div>
+  <div id="banner"></div>
+  <div id="camCap" class="hide"></div>
+  <div id="status">
+    <canvas id="bodyCv" width="180" height="250"></canvas>
+    <div id="stTxt"></div>
+  </div>
+  <div id="slots"></div>
+  <div id="toast"></div>
+  <div id="spec" class="hide"></div>
+  <div id="keys"></div>
+  <div id="touchUi" class="hide">
+    <div id="tStick"><i></i></div>
+    <button data-t="fire">撃つ</button>
+    <button data-t="sub">サブ</button>
+    <button data-t="zoom">拡大</button>
+    <button data-t="optm">技</button>
+    <button data-t="step">ステップ</button>
+    <button data-t="jump">ジャンプ</button>
+    <button data-t="split">分割</button>
+    <button data-t="route" class="hide">曲げ方</button>
+    <button data-t="stance" class="hide">構え</button>
+    <button data-t="bail">離脱</button>
+  </div>
+</div>
+
+<div id="title" class="screen"></div>
+<div id="gearPick" class="screen hide"></div>
+<div id="how" class="screen hide"></div>
+<div id="result" class="screen hide"></div>
+<div id="pause" class="screen hide"></div>
+
+<script src="lib/three.min.js"></script>
+<script src="js/00-data.js"></script>
+<script src="js/01-map.js"></script>
+<script src="js/01b-features.js"></script>
+<script src="js/02-unit.js"></script>
+<script src="js/03-combat.js"></script>
+<script src="js/04-ai.js"></script>
+<script src="js/05-game.js"></script>
+<script src="js/05b-modes.js"></script>
+<script src="js/06-render.js"></script>
+<script src="js/06b-features.js"></script>
+<script src="js/07-input.js"></script>
+<script src="js/07b-booth.js"></script>
+<script src="js/07c-sound.js"></script>
+<script src="js/08-ui.js"></script>
+</body>
+</html>

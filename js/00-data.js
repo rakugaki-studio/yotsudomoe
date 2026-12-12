@@ -1,0 +1,176 @@
+'use strict';
+// ===== 定数・データ =====
+// 長さの単位はメートル。マップは 420m 四方、4m のマス 105×105。
+const C = {
+  MAP: 420, CELL: 4, N: 105,
+  RADAR: 130,          // レーダーの届く距離
+  BAIL_LOCK: 60,       // この距離に敵がいると任意の緊急離脱ができない
+  VIS: { day: 80, dusk: 62, night: 40 },  // 目で見える距離
+  RAIN: 0.8,           // 雨のときの視界の倍率
+  KILL: 1,             // 撃破点
+  ASSIST_T: 30,        // トドメが漏出以外の自滅でも、この秒数以内に傷をつけた敵に撃破点
+  SURVIVE: 2,          // 生存点（1人でも残っていれば）
+  SPEED: 10.5,         // 走る速さ m/秒
+  UR: 1.0,             // 当たり判定の半径
+  MALL_VIS: 72,        // 商業施設の中（照明あり）の見える距離
+  DARK_VIS: 16,        // 停電した施設の中（暗視なし）
+  NV_VIS: 46,          // 停電した施設の中（暗視あり）
+  CEIL: 7.5,           // 施設の天井の高さ
+  GRAV: 26,            // 落ちる速さ（重力）m/秒²
+  JUMP_V: 16,          // ジャンプの上向きの速さ（地面から約4.9m。1階の屋根・高台の1段目に届く）
+  AIR_V: 12.5,         // 空中でもう一度跳ぶときの速さ（さらに約3m）
+  JUMPS: 1,            // 着地までに続けて跳べる回数（地面の1回をふくむ）。1＝空中では跳べない
+};
+const STAGE_JP = { town: '市街地', mall: '商業施設' };
+
+const TEAMS = [
+  { nm: '朱隊',   col: '#c2462e', ink: '#6e2416', lt: '#ecc3b6' },
+  { nm: '藍隊',   col: '#2f5694', ink: '#172e57', lt: '#bccbe3' },
+  { nm: '山吹隊', col: '#c18f1c', ink: '#6b4d08', lt: '#eedcae' },
+  { nm: '若竹隊', col: '#3a7b55', ink: '#1d4630', lt: '#bad8c5' },
+];
+
+const NAMES = ['ハルト','ミオ','ソウ','ナギ','リツ','アオイ','カイ','ユズ','トワ','ヒナタ','レン','サク',
+  'コハク','イブキ','マドカ','シン','ツムギ','ヨウ','アカリ','ケイ','スバル','チトセ','ミナト','ワカバ'];
+
+// 戦闘体の部位。胴と頭は致命傷で即離脱、手足は失うと漏出が続く。
+const PARTS = ['head', 'torso', 'larm', 'rarm', 'lleg', 'rleg'];
+const PART_JP = { head: '頭', torso: '胴', larm: '左腕', rarm: '右腕', lleg: '左脚', rleg: '右脚' };
+const PART_HP = { head: 16, torso: 48, larm: 22, rarm: 22, lleg: 26, rleg: 26 };
+// 当たる部位の重み
+const HITW = {
+  ranged: { head: .07, torso: .43, larm: .13, rarm: .13, lleg: .12, rleg: .12 },
+  snipe:  { head: .20, torso: .50, larm: .08, rarm: .08, lleg: .07, rleg: .07 },
+  melee:  { head: .10, torso: .36, larm: .16, rarm: .16, lleg: .11, rleg: .11 },
+};
+
+// ===== ギア（装備）=====
+// type: melee 近接 / shoot 弾をつくって撃つ / gun 銃 / snipe 狙撃 / shield / wall / cloak / jump / invis / wire / lead
+const GEARS = {
+  tachi:   { nm: '太刀', cat: '近接', type: 'melee', rng: 3.6, arc: 1.15, dmg: 30, cd: 0.6, smul: 1.5, guard: 34,
+             opt: { nm: '飛び斬り', type: 'wave', rng: 20, w: 0.8, dmg: 40, spd: 62, cd: 1.6, cost: 3.5, smul: 1.6 },
+             d: '重くて丈夫な刀。Qで三日月形の斬撃を飛ばす（幅3mほど・20mまで・まっすぐ飛ぶ・並んだ敵はまとめて斬る・建物で止まる）。振っていない間は刀で前からの攻撃を受けられる。' },
+  hari:    { nm: '変形刃', cat: '近接', type: 'melee', rng: 3.0, arc: 1.2, dmg: 19, cd: 0.32, smul: 0.8, anyArm: true, guard: 20,
+             opt: { nm: '投げ', type: 'throw', rng: 24, dmg: 13, cd: 0.8, cost: 1.2, spd: 55 },
+             d: '軽くて速い刃。腕をなくしても使え、脚をなくしたときは義足の代わりになる。Qで投げる。振っていない間は刃で前からの攻撃を受けられる（少しだけ）。' },
+  tateken: { nm: '盾剣', cat: '近接', type: 'melee', rng: 3.0, arc: 1.0, dmg: 27, cd: 0.6, smul: 1.3, guard: 30,
+             tate: { max: 95, half: 1.25, slow: 0.85, bash: 9, push: 10, rng: 2.6, cd: 0.7 },
+             opt: { nm: '推進', type: 'dash', dist: 18, cd: 2.2, cost: 2.5 },
+             d: 'F で「盾」と「剣」を切りかえる。盾：前を広く強く守るが、斬れない（クリックで盾で押しのける）・足が少し遅い。剣：よく斬れる。振っていない間は刃で前からの攻撃を受けられる。Qで前へ突進。' },
+  choku:   { nm: '直射弾', cat: '射撃', type: 'shoot', sub: 'straight', n: 8, dmg: 4.2, spd: 75, rng: 58, spr: 0.045, cd: 1.0, cost: 1.0, smul: 1.4,
+             d: 'まっすぐ飛ぶ速い弾。障壁をよく削る。' },
+  sakuretsu:{ nm: '炸裂弾', cat: '射撃', type: 'shoot', sub: 'blast', n: 3, dmg: 7, spd: 45, rng: 52, spr: 0.12, cd: 1.4, cost: 1.5, smul: 1.0, rad: 5, bld: 16,
+             d: '当たると爆ぜる。建物も壊せる。' },
+  kyoku:   { nm: '曲射弾', cat: '射撃', type: 'shoot', sub: 'curve', n: 6, dmg: 3.8, spd: 55, rng: 62, spr: 0, cd: 1.2, cost: 1.2, smul: 1.0, wp: 2,
+             d: '狙った点へ、建物や壁をよけて曲がって飛ぶ。飛ぶ線は撃つ前から画面に出る。曲げ方は X で「自動・左から回りこむ・右から回りこむ・上をこえる」と切りかえ（Z で自動にもどす）。自動は、まっすぐ届けばまっすぐ、だめなら小さく曲がる方をさがす。建物や壁を狙うと、その裏へ回りこむ。' },
+  tsuibi:  { nm: '追尾弾', cat: '射撃', type: 'shoot', sub: 'homing', n: 6, dmg: 2.9, spd: 42, rng: 65, spr: 0.5, cd: 1.2, cost: 1.2, smul: 0.8,
+             d: '見えている敵か、レーダーの反応を追いかける。' },
+  juu:     { nm: '突撃銃', cat: '銃', type: 'gun', dmg: 3.1, spd: 90, rng: 52, spr: 0.022, cd: 0.11, cost: 0.09, smul: 1.0,
+             d: '押しているあいだ連射。ぶれが小さい。' },
+  chou:    { nm: '長銃', cat: '狙撃', type: 'snipe', dmg: 26, spd: 300, rng: 230, spr: 0.003, cd: 1.7, cost: 1.6, smul: 1.0, kick: 0.11,
+             d: '遠くまで速く届く狙撃銃。' },
+  juu2:    { nm: '重銃', cat: '狙撃', type: 'snipe', dmg: 38, spd: 120, rng: 210, spr: 0.004, cd: 4, cost: 4.5, smul: 3, kick: 0.19, push: 4, pierce: true, bld: 70, loud: true,
+             d: '障壁ごと撃ちぬき、建物も壊す。弾はおそく、撃つと音で位置がばれる。' },
+  soku:    { nm: '速銃', cat: '狙撃', type: 'snipe', hitscan: true, dmg: 9, rng: 180, spr: 0.005, cd: 0.7, cost: 0.8, smul: 1.0, kick: 0.06,
+             d: '撃った瞬間に届く。よけられないが威力は低い。' },
+  shield:  { nm: '障壁', cat: '防御', type: 'shield',
+             d: '向いている方に壁をはる。クリックで「広い（弱い）」と「集中（強い）」を切りかえ。左右の手の両方で起動すると全方位を守る（攻撃できない）。' },
+  ryuheki: { nm: '隆壁', cat: '補助', type: 'wall', rng: 32, cd: 2.5, cost: 2.5, hp: 110, life: 30, len: 7.5, th: 0.45, up: 19, push: 7,
+             ledge: { out: 4.4, h: 0.5, push: 17, up: 6 },   // 建物の壁から横に生やす棚（出る長さ・厚さ・押し出す速さ）
+             d: '狙った場所にうすい壁を立てる。弾も人も通さないが、撃たれつづけると割れる。人の足もとに立てると、その人を空へはね上げる（自分の足もとでも）。建物の壁を狙うと、壁から横向きに棚が生えて、前にいる人を押し飛ばす（棚には乗れる）。' },
+  gaitou:  { nm: '隠れ外套', cat: '補助', type: 'cloak', drain: 0.05,
+             d: '着ている間はレーダーに映らない。姿は消えないので、目で見られれば見つかる。撃つと一瞬だけ反応が出る。' },
+  tobiita: { nm: '跳板', cat: '補助', type: 'jump', spd: 27, cd: 0.22, cost: 0.7, chain: 5, rest: 1.5,
+             d: '足もとに板を出して素早く跳ぶ。移動キーを押していればその向き（横・後ろも）、押していなければ見ている向き。見上げれば真上へ、見下ろせば低く速く、空中なら急降下。続けて5回まで使え、5回目のあとは1.5秒待つ。' },
+  toumei:  { nm: '透明化', cat: '補助', type: 'invis', drain: 0.35,
+             d: '姿が見えなくなる。そのあいだ反対の手も含め、ほかのギアは一切使えない。' },
+  ito:     { nm: '糸', cat: '補助', type: 'wire', rng: 34, cd: 0.9, cost: 0.8, life: 90, max: 8, snare: 2.2, re: 1.0,
+             d: '自分と狙った点のあいだに糸を張る（8本まで）。敵が通ると足がからまってほとんど進めず、ジャンプもできない。' },
+  omori:   { nm: '重り弾', cat: '補助', type: 'lead', needRanged: true,
+             d: '反対の手で射撃ギアを起動しているときだけ使える。弾は障壁をすりぬけ、当たった敵に重りをつける（傷はつかない）。重り1つごとに足が半分になり高く跳べなくなる。3つで動けなくなる。' },
+  // ---- 銃のなかま ----
+  kenjuu:  { nm: '拳銃', cat: '銃', type: 'gun', dmg: 7, spd: 100, rng: 40, spr: 0.012, cd: 0.28, cost: 0.2, smul: 1.0,
+             d: '近めの距離で、狙って一発ずつ撃つ。軽くて扱いやすい。' },
+  sandan:  { nm: '散弾銃', cat: '銃', type: 'gun', n: 8, dmg: 4.6, spd: 85, rng: 24, spr: 0.09, cd: 0.8, cost: 0.55, smul: 1.3,
+             d: '大きめの弾をまとめて撃ち出す。近いほど強い。' },
+  kikan:   { nm: '機関砲', cat: '銃', type: 'gun', dmg: 3.5, spd: 95, rng: 55, spr: 0.03, cd: 0.075, cost: 0.08, smul: 1.1, heavy: true,
+             d: '強い弾を速く連射する。重いので、起動中は足が遅くなる。' },
+  tekidan: { nm: '擲弾銃', cat: '銃', type: 'gun', sub: 'lob', dmg: 9, spd: 40, rng: 62, spr: 0.03, cd: 1.5, cost: 1.4, smul: 1.0, rad: 6, bld: 22,
+             d: '山なりに弾を飛ばし、壁ごしの場所で爆ぜさせる。煙が少し残る。' },
+  // ---- 補助のなかま ----
+  shunii:  { nm: '瞬移', cat: '補助', type: 'tele', rng: 28, cd: 4, cost: 2,
+             d: '向いている方へ一瞬で移る（壁はこえられない）。使ったあと少し待つ。' },
+  hyoushiki:{ nm: '標識弾', cat: '補助', type: 'mark', needRanged: true,
+             d: '反対の手の射撃ギアの弾に目印をつける。当たった敵は12秒間、外套を着ていてもこちらのレーダーに映る。' },
+  shikake: { nm: '仕掛け', cat: '補助', type: 'trap', rng: 24, cd: 1.0, cost: 1.3, dmg: 34, rad: 5.5, max: 6, trig: 3.3, arm: 0.6, snare: 3.2,
+             d: '狙った地面に見えない罠を置く（6つまで）。敵が近づくと爆ぜ、3秒ほど足を止めてジャンプもさせない。' },
+};
+// ギアのコスト。組めるのは合計 C.COST_MAX まで（両手に同じものを入れるとそれぞれ数える）
+C.COST_MAX = 15;
+// 障壁の耐久（広い・集中・両手の全方位。×エーテル量の強さ）。割れたあと張りなおせるまでの秒
+C.SH_WIDE = 26; C.SH_FOCUS = 58; C.SH_FULL = 85; C.SH_BREAK = 5;
+// 重り：1つごとに足の速さ×LEAD_SLOW・跳ぶ力−LEAD_JUMP（3つで動けない）
+C.LEAD_SLOW = 0.5; C.LEAD_JUMP = 0.25;
+// 糸・仕掛けで足が止まっている間の速さ（このあいだはジャンプもできない）
+C.SNARE_SLOW = 0.25;
+// 刃で受ける：振っていない間に前からの攻撃を受ける角度（片側）・弾は刃で受けにくい（受けの減りが ×BLADE_GUN）
+// はじき：振りはじめ PARRY_T 秒のうちに前から来た斬りは傷なしではじき返し、相手の手を PARRY_STUN 秒止める
+C.BLADE_HALF = 0.6; C.BLADE_GUN = 1.6; C.PARRY_T = 0.2; C.PARRY_STUN = 0.8;
+// 人の当たり判定：体の形の箱（02-unit.js の BODY）に、これだけ余白を足す
+C.HIT_PAD = 0.08;
+const GEAR_PT = { tachi: 3, hari: 2, tateken: 3, choku: 2, sakuretsu: 3, kyoku: 2, tsuibi: 3, juu: 2, kenjuu: 1, sandan: 2, kikan: 4, tekidan: 3,
+  chou: 3, juu2: 4, soku: 2, shield: 1, ryuheki: 2, gaitou: 2, tobiita: 1, toumei: 4, ito: 1, omori: 2, shunii: 3, hyoushiki: 1, shikake: 2 };
+for (const k in GEAR_PT) GEARS[k].pt = GEAR_PT[k];
+const gearPt = g => g ? GEARS[g].pt || 0 : 0;
+const loadCost = L => [...L.m, ...L.s].reduce((a, g) => a + gearPt(g), 0);
+// 全員が持つ基本装備（コストなし・外せない）
+const BASIC_GEAR = [
+  { id: 'radar', nm: 'レーダー', d: `味方から${C.RADAR}mの範囲にいる戦闘体の位置を、作戦図にひし形で映す。高さはわからない。隠れ外套を着た相手は映らない。` },
+  { id: 'hop', nm: 'ジャンプ', d: `だれでも最初から跳べる（スペース）。地面から1段だけで、空中ではもう跳べない。低い屋根やコンテナの上に乗れる。` },
+  { id: 'bail', nm: '緊急離脱', d: `戦闘体がこわれると自動で働き、本部へ帰る。自分から使うこともできるが、${C.BAIL_LOCK}m以内に敵がいるとできない。` },
+];
+const GEAR_GROUPS = [
+  ['近接', '斬りこむ人の刃'], ['射撃', '弾をつくって撃つ'], ['銃', '持って撃つ'], ['狙撃', '遠くから撃つ'], ['防御', '身を守る'], ['補助', '動く・隠れる・しかける'],
+];
+const GEAR_ORDER = ['tachi','hari','tateken','choku','sakuretsu','kyoku','tsuibi','juu','kenjuu','sandan','kikan','tekidan','chou','juu2','soku','shield','ryuheki','gaitou','tobiita','toumei','ito','omori','shunii','hyoushiki','shikake'];
+
+// 弾をつくるギアの「威力・弾速・射程」の割り振り
+const PRESETS = [
+  { nm: '標準', d: 1.00, s: 1.00, r: 1.00 },
+  { nm: '威力', d: 1.45, s: 0.80, r: 0.75 },
+  { nm: '弾速', d: 0.80, s: 1.60, r: 1.00 },
+  { nm: '射程', d: 0.85, s: 0.95, r: 1.55 },
+];
+// 弾の分割（T）：弾をk個に割る。数はk倍、1つの威力はおよそ1/k（合計はわずかに増える）。散らばりは広がり、爆ぜる範囲はせまく
+const SPLITS = [1, 2, 3, 4];
+const splitDmg = k => (1 + 0.05 * (k - 1)) / k;
+
+// ===== 役割（初期の装備）=====
+const ROLES = {
+  attacker: { nm: 'アタッカー', m: ['tachi','hari',null,null],     s: ['shield','tobiita','gaitou',null],   tr: [85,110],  ai: 'melee',
+              d: '刀で斬りこむ近接役。跳板で一気に間合いをつめる。' },
+  shooter:  { nm: 'シューター', m: ['choku','kyoku','sakuretsu',null], s: ['shield','tsuibi','gaitou','hyoushiki'], tr: [115,150], ai: 'mid',
+              d: '弾をつくって撃ち分ける中距離役。曲射と追尾で物かげも狙え、標識弾で隠れた敵をあぶり出す。' },
+  gunner:   { nm: 'ガンナー',   m: ['juu','kenjuu','ryuheki',null], s: ['shield','omori','gaitou','sakuretsu'], tr: [100,130], ai: 'gun',
+              d: '銃で連射する中距離役。重り弾で相手の足を止める。' },
+  sniper:   { nm: 'スナイパー', m: ['chou','juu2','soku',null],      s: ['gaitou','shield','tobiita',null],  tr: [95,125],  ai: 'snipe',
+              d: '外套で隠れて遠くから撃つ。撃つと位置がばれやすい。' },
+  allround: { nm: '万能手',     m: ['tachi','choku',null,null],     s: ['shield','tsuibi','gaitou','tobiita'], tr: [100,130], ai: 'all',
+              d: '刀と弾の両方を使う。距離を選ばない。' },
+  stealth:  { nm: '奇襲手',     m: ['hari','tachi',null,null],      s: ['toumei','shield','gaitou','shunii'], tr: [80,105],  ai: 'stealth',
+              d: '透明化と瞬移で近づき、変形刃でしとめる。' },
+  heavy:    { nm: '砲手',       m: ['kikan','tekidan',null,null],   s: ['shield','ryuheki','gaitou',null],   tr: [125,155], ai: 'heavy',
+              d: '機関砲で押しこみ、擲弾銃で壁の向こうを焼く。足はおそい。' },
+  trapper:  { nm: '罠師',       m: ['kenjuu','sandan',null,null],   s: ['shikake','shield','gaitou','ito'],  tr: [110,140], ai: 'trap',
+              d: '通り道に仕掛けと糸を置いて待つ。近づかれたら散弾銃。' },
+};
+const ROLE_ORDER = ['attacker','shooter','gunner','sniper','allround','stealth','heavy','trapper'];
+const COMPS = [
+  ['attacker','shooter','sniper'], ['attacker','attacker','shooter'], ['allround','gunner','sniper'],
+  ['stealth','attacker','shooter'], ['shooter','gunner','sniper'], ['allround','attacker','gunner'],
+  ['attacker','stealth','sniper'], ['allround','shooter','sniper'],
+  ['heavy','attacker','sniper'], ['trapper','attacker','shooter'], ['stealth','heavy','allround'], ['trapper','gunner','sniper'],
+];
+
+const TOD_JP = { day: '昼', dusk: '夕方', night: '夜' };
+const WEATHER_JP = { clear: '晴', rain: '雨', snow: '雪' };

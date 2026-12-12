@@ -1,0 +1,182 @@
+'use strict';
+// ===== 操作：肩ごし視点。マウスで見回し（ポインターロック）、WASDはカメラの向きに対して動く =====
+const IN = { keys: {}, pressed: {}, md: [false, false, false], mp: [false, false, false], touch: false, locked: false, drag: false, dragT: -9,
+  yaw: 0, pitch: 0.12, zoom: false, stick: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, look: { id: null, x: 0, y: 0 },
+  fireHold: false, subHold: false, bailHold: 0 };
+
+function look(dx, dy) {
+  const k = R.scope ? V3.cam.fov / 62 * 1.1 : IN.zoom ? 0.4 : 1;   // スコープ中は画角に合わせて細かく
+  IN.yaw += dx * 0.0026 * k;
+  IN.pitch = clamp(IN.pitch + dy * 0.0022 * k, -0.6, 0.8);
+}
+// 狙撃銃の反動：照準を k ラジアンはね上げ、左右にも少しぶれる。0.12秒たってから 45% だけ自然にもどる
+function recoilKick(k) {
+  IN.pitch = clamp(IN.pitch - k, -0.6, 0.8);
+  IN.yaw += (Math.random() - 0.5) * k * 0.7;
+  IN.recoil = (IN.recoil || 0) + k * 0.45; IN.recoilT = performance.now() + 120;
+}
+function recoilTick(dt) {
+  if (!(IN.recoil > 0) || performance.now() < IN.recoilT) return;
+  const r = Math.min(IN.recoil, IN.recoil * Math.min(1, dt * 6) + 0.002);
+  IN.pitch = clamp(IN.pitch + r, -0.6, 0.8); IN.recoil -= r;
+}
+function initInput() {
+  addEventListener('keydown', e => {
+    if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    if (!IN.keys[e.code]) IN.pressed[e.code] = true;
+    IN.keys[e.code] = true;
+  });
+  addEventListener('keyup', e => { IN.keys[e.code] = false; });
+  addEventListener('blur', () => { IN.keys = {}; IN.md = [false, false, false]; if (S && !S.over && S.player && S.player.alive) setPause(true); });
+  const cv = document.getElementById('cv');
+  cv.addEventListener('mousedown', e => {
+    if (IN.touch) return;
+    if (S && S.player && S.player.alive && !S.paused && !S.over && !IN.locked) { requestLock(); return; }
+    if (!IN.locked) { IN.drag = true; IN.dragT = S ? S.t : 0; }
+  });
+  document.addEventListener('mousedown', e => { if (IN.locked) { IN.md[e.button] = true; IN.mp[e.button] = true; } });
+  addEventListener('mouseup', e => { IN.md[e.button] = false; IN.drag = false; });
+  document.addEventListener('mousemove', e => {
+    if (IN.locked) look(e.movementX, e.movementY);
+    else if (IN.drag) { look(e.movementX, e.movementY); if (S) IN.dragT = S.t; }
+  });
+  document.addEventListener('pointerlockchange', () => {
+    IN.locked = document.pointerLockElement === cv;
+    document.getElementById('lockHint').classList.toggle('hide', IN.locked || !S || !S.player || !S.player.alive || IN.touch);
+    if (!IN.locked) { IN.md = [false, false, false]; if (S && S.player && S.player.alive && !S.over && !S.paused) setPause(true); }
+  });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('contextmenu', e => { if (IN.locked) e.preventDefault(); });
+  cv.addEventListener('wheel', e => { e.preventDefault(); IN.zoom = e.deltaY < 0; }, { passive: false });
+  // タッチ
+  cv.addEventListener('touchstart', touchStart, { passive: false });
+  cv.addEventListener('touchmove', touchMove, { passive: false });
+  cv.addEventListener('touchend', touchEnd, { passive: false });
+  cv.addEventListener('touchcancel', touchEnd, { passive: false });
+  document.querySelectorAll('#touchUi button').forEach(b => {
+    b.addEventListener('touchstart', e => { e.preventDefault(); touchBtn(b.dataset.t, true); }, { passive: false });
+    b.addEventListener('touchend', e => { e.preventDefault(); touchBtn(b.dataset.t, false); }, { passive: false });
+  });
+}
+// 弾の分割を切りかえる（1→2→3→4→1）
+function splitNext(u) {
+  u.split = ((u.split || 0) + 1) % SPLITS.length;
+  const k = SPLITS[u.split];
+  toast(k === 1 ? '弾の分割：なし' : `弾の分割：${k}つに割る（数×${k}・1つの威力 ${Math.round(splitDmg(k) * 100)}%）`);
+}
+function requestLock() { if (!IN.touch && R.cv.requestPointerLock) R.cv.requestPointerLock(); }
+function enableTouch() {
+  if (IN.touch) return;
+  IN.touch = true;
+  document.getElementById('touchUi').classList.remove('hide');
+  document.getElementById('lockHint').classList.add('hide');
+  document.body.classList.add('touch');
+}
+function touchStart(e) {
+  e.preventDefault(); enableTouch();
+  for (const t of e.changedTouches) {
+    if (t.clientX < R.W / 2 && IN.stick.id === null) IN.stick = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0 };
+    else if (IN.look.id === null) IN.look = { id: t.identifier, x: t.clientX, y: t.clientY };
+  }
+}
+function touchMove(e) {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === IN.stick.id) { const dx = t.clientX - IN.stick.ox, dy = t.clientY - IN.stick.oy, l = Math.hypot(dx, dy), k = l > 50 ? 50 / l : 1; IN.stick.x = dx * k / 50; IN.stick.y = dy * k / 50; }
+    if (t.identifier === IN.look.id) { look((t.clientX - IN.look.x) * 1.6, (t.clientY - IN.look.y) * 1.6); IN.look.x = t.clientX; IN.look.y = t.clientY; if (S) IN.dragT = S.t; }
+  }
+  const s = document.querySelector('#tStick i');
+  if (s) s.style.transform = `translate(${IN.stick.x * 34}px,${IN.stick.y * 34}px)`;
+}
+function touchEnd(e) {
+  for (const t of e.changedTouches) {
+    if (t.identifier === IN.stick.id) { IN.stick = { id: null, ox: 0, oy: 0, x: 0, y: 0 }; const s = document.querySelector('#tStick i'); if (s) s.style.transform = ''; }
+    if (t.identifier === IN.look.id) IN.look = { id: null, x: 0, y: 0 };
+  }
+}
+function touchBtn(k, down) {
+  if (k === 'fire') { IN.fireHold = down; if (down) IN.mp[0] = true; }
+  if (k === 'sub') { IN.subHold = down; if (down) IN.mp[2] = true; }
+  if (k === 'bail') IN.keys.KeyB = down;
+  if (k === 'zoom' && down) IN.zoom = !IN.zoom;
+  if (k === 'split' && down && S && S.player && S.player.alive) splitNext(S.player);
+  if (!down) return;
+  if (k === 'optm') IN.pressed.KeyQ = true;
+  if (k === 'step') IN.pressed.ShiftLeft = true;
+  if (k === 'jump') IN.pressed.Space = true;
+  if (k === 'route') IN.pressed.KeyX = true;
+  if (k === 'stance') IN.pressed.KeyF = true;
+}
+
+// 1フレームに1回：切りかえなど押した瞬間の操作
+function playerActions(dt) {
+  const u = S.player, P = IN.pressed;
+  if (P.KeyP || (P.Escape && !IN.locked)) setPause(!S.paused);
+  if (P.KeyH) document.getElementById('keys').classList.toggle('hide');
+  if (P.KeyM) document.getElementById('radarBox').classList.toggle('big');
+  if (P.KeyC) IN.zoom = !IN.zoom;
+  if ((!u || !u.alive) && (P.Tab || P.KeyN)) cycleFollow();
+  if (u && u.alive && !S.paused && !S.over) {
+    for (let i = 0; i < 4; i++) {
+      if (P['Digit' + (i + 1)] || P['Numpad' + (i + 1)]) { const r = activate(u, 'm', i); if (r) toast(r); }
+      if (P['Digit' + (i + 5)] || P['Numpad' + (i + 5)]) { const r = activate(u, 's', i); if (r) toast(r); }
+    }
+    if (P.KeyF) {   // 構えの切りかえ：盾剣は盾/剣、障壁は広い/集中
+      if (u.has('tateken')) { u.tkMode = u.tkMode === 'tate' ? 'ken' : 'tate'; toast('盾剣：' + (u.tkMode === 'tate' ? '盾（前を守る・押しのける）' : '剣（斬る・刃で受ける）')); }
+      else { u.shMode = u.shMode === 'wide' ? 'focus' : 'wide'; toast('障壁：' + (u.shMode === 'wide' ? '広い' : '集中')); }
+    }
+    if (P.KeyR) { u.preset = (u.preset + 1) % PRESETS.length; toast('弾の割り振り：' + PRESETS[u.preset].nm); }
+    if (P.KeyT) splitNext(u);
+    if (P.KeyX) { if (u.has('kyoku')) curveCycle(u); else toast('曲げ方は曲射弾を起動しているときに切りかえられる'); }   // 曲射弾の曲げ方
+    if (P.KeyZ) curveReset(u);
+    if (P.KeyG) { S.teams[u.team].rally = { x: u.x, y: u.y, t: S.t + 20 }; opMsg('集合の合図を出した（' + gridName(u.x, u.y) + '）', 'info'); }
+    const [ax, ay] = aimPoint(u);
+    if (P.KeyQ) useGear(u, 'm', ax, ay, true);
+    if (P.KeyE) useGear(u, 's', ax, ay, true);
+    if (P.Space) doJump(u, (u.mvx || u.mvy) ? Math.atan2(u.mvy, u.mvx) : null);   // ジャンプ（空中でも続けて）
+    if ((P.ShiftLeft || P.ShiftRight) && u.cd.dash <= 0 && u.tr > 1.5 && u.weights < 3) {
+      const a = (u.mvx || u.mvy) ? Math.atan2(u.mvy, u.mvx) : u.ang;
+      u.tr -= 0.5; setCd(u, 'dash', 1); startDash(u, a, 7, 0.2);
+    }
+    for (const [b, side] of [[0, 'm'], [2, 's']]) if (IN.mp[b] && u.gear(side) === 'shield') useGear(u, side, ax, ay, false);
+    if (IN.keys.KeyB) {
+      IN.bailHold += dt;
+      if (IN.bailHold > 1) {
+        IN.bailHold = 0; IN.keys.KeyB = false;
+        if (!tryBail(u)) toast('半径' + C.BAIL_LOCK + 'm以内に敵がいるので緊急離脱できない');
+      }
+    } else IN.bailHold = 0;
+  }
+  IN.pressed = {}; IN.mp = [false, false, false];
+}
+function aimPoint(u) {
+  const d = Math.hypot(R.aim.x - u.x, R.aim.z - u.y);
+  if (d < 3) return [u.x + Math.cos(IN.yaw) * 20, u.y + Math.sin(IN.yaw) * 20];
+  return [R.aim.x, R.aim.z];
+}
+// 毎ステップ：移動・向き・押しっぱなしの攻撃
+function playerControl(u, dt) {
+  const K = IN.keys;
+  recoilTick(dt);
+  let fw = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0);
+  let st = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
+  if (IN.touch && IN.stick.id !== null) { fw = -IN.stick.y; st = IN.stick.x; }
+  const cy = Math.cos(IN.yaw), sy = Math.sin(IN.yaw);
+  let mx = cy * fw - sy * st, my = sy * fw + cy * st;
+  const l = Math.hypot(mx, my);
+  if (l > 1) { mx /= l; my /= l; }
+  u.mvx = mx; u.mvy = my;
+  const [ax, ay] = aimPoint(u);
+  u.ang = Math.atan2(ay - u.y, ax - u.x);
+  const fireM = IN.touch ? IN.fireHold : IN.md[0];
+  const fireS = IN.touch ? IN.subHold : IN.md[2];
+  if (fireM && u.gear('m') !== 'shield') useGear(u, 'm', ax, ay, false);
+  if (fireS && u.gear('s') !== 'shield') useGear(u, 's', ax, ay, false);
+}
+function cycleFollow() {
+  const list = S.units.filter(u => u.alive && (S.omni || u.team === S.viewTeam));
+  if (!list.length) return;
+  R.auto = false;
+  const i = list.indexOf(R.follow);
+  R.follow = list[(i + 1) % list.length];
+}
