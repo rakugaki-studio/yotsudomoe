@@ -59,7 +59,7 @@ function aiThink(u) {
   const threats = known.filter(k => k.d < 50 && k.fresh);
 
   // 任意の緊急離脱：やられる前に抜けて、相手に点を渡さない
-  if (trf < 0.14 && (u.leak > 0.15 || threats.length) && tryBail(u)) return;
+  if (trf < 0.14 && (u.leak > 0.15 * LEAK_K || threats.length) && tryBail(u)) return;
 
   // ねらう相手をえらぶ
   let best = null, bs = -9;

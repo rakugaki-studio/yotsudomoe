@@ -1,5 +1,6 @@
 /* 作戦室のモニターと中継の画面：暗い灰青の板・細い線・部隊色と琥珀色だけで色をつける */
 :root { --bg: #0f1216; --pn: rgba(18,22,27,.9); --pn2: #1b2128; --ln: #3a444e; --tx: #e4e7e2; --tx2: #8f9a97; --acc: #d9a441; --red: #d0583e; --grn: #5fa07a;
+  --op: #62d3bf; --op2: rgba(98,211,191,.38);   /* オペレーターの線（落ちついた青緑） */
   --paper: var(--pn2); --ink: var(--tx); --ink2: var(--tx2); }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--tx);
@@ -29,20 +30,27 @@ button { font: inherit; }
 .sc i { display: flex; gap: 2px; }
 .sc i u { display: block; width: 9px; height: 5px; background: var(--c); }
 .sc i u.x { background: transparent; outline: 1px solid #4d5862; outline-offset: -1px; }
+.sc i u.f { width: 17px; height: 17px; border-radius: 50%; background: center / cover no-repeat; margin-top: 2px; }   /* 隊員の顔 */
+.sc i u.f.x { outline: 0; filter: grayscale(1) brightness(.55); opacity: .7; }
 .sc.me { background: rgba(228,231,226,.08); }
 .sc.me b::after { content: '（自分）'; font-size: 9px; color: var(--tx2); font-weight: 400; }
 .sc.out { opacity: .45; }
 
 /* 作戦図 */
-#radarBox { top: 10px; right: 10px; width: 240px; background: var(--pn); border: 1px solid var(--ln); padding: 4px; pointer-events: auto; cursor: pointer; }
+#radarBox { top: 10px; right: 10px; width: 240px; background: rgba(10,22,24,.92); border: 1px solid var(--op2); padding: 4px; pointer-events: auto; cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(98,211,191,.08), 0 0 10px rgba(98,211,191,.12); }
+#radarBox::before, #radarBox::after { content: ''; position: absolute; width: 10px; height: 10px; border: 2px solid var(--op); pointer-events: none; }
+#radarBox::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; }
+#radarBox::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
 #radarBox.big { top: 50%; right: 50%; transform: translate(50%, -50%); width: min(82vh, 92vw); z-index: 3; box-shadow: 0 0 0 100vmax rgba(8,10,13,.55); }
 #radar { width: 100%; display: block; aspect-ratio: 1; }
-#radarCap { font-size: 10px; color: var(--tx2); padding: 3px 2px 0; }
-#radarCap b { color: var(--tx); margin-right: 6px; letter-spacing: .1em; }
+#radarCap { font-size: 10px; color: #87aaa4; padding: 3px 2px 0; }
+#radarCap b { color: var(--op); margin-right: 6px; letter-spacing: .1em; }
 
 /* オペレーター */
 #oplog { top: 284px; right: 10px; width: 300px; display: flex; flex-direction: column; gap: 2px; align-items: stretch; }
 #oplog h4, #booth h4 { margin: 0; font-size: 10px; letter-spacing: .2em; color: var(--tx2); font-weight: 700; padding: 2px 6px; background: var(--pn); border-left: 3px solid var(--tx2); }
+#oplog h4 { color: var(--op); border-left-color: var(--op); }
 #oplog p { margin: 0; background: var(--pn); border-left: 3px solid #56616b; padding: 3px 7px; font-size: 12px; line-height: 1.4; }
 #oplog p i { font-style: normal; font-size: 10px; color: var(--tx2); margin-right: 6px; font-variant-numeric: tabular-nums; }
 #oplog p.warn { border-left-color: var(--acc); }
@@ -68,6 +76,30 @@ button { font: inherit; }
 #banner span { padding: 8px 14px; font-size: 20px; font-weight: 700; letter-spacing: .25em; color: var(--tx); background: rgba(228,231,226,.1); }
 #banner em { font-style: normal; padding: 8px 14px; font-size: 18px; font-weight: 700; color: var(--k, var(--tx2)); }
 @keyframes bannerIn { 0% { opacity: 0; clip-path: inset(0 50% 0 50%); } 8% { opacity: 1; clip-path: inset(0 0 0 0); } 85% { opacity: 1; } 100% { opacity: 0; } }
+
+/* 場所の字幕（試合の始めに左に出て消える） */
+#locCap { left: 10px; top: 150px; display: flex; flex-direction: column; gap: 2px; opacity: 0; }
+#locCap.on { animation: locIn 4.6s ease-out forwards; }
+#locCap small { font-size: 10px; letter-spacing: .3em; color: var(--op); border-bottom: 1px solid var(--op2); padding-bottom: 2px; }
+#locCap b { font-size: 22px; letter-spacing: .12em; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+#locCap span { font-size: 12px; color: var(--tx2); letter-spacing: .1em; }
+@keyframes locIn { 0% { opacity: 0; transform: translateX(-16px); } 10% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+/* システムの文字（自分の離脱・残量の警告）：画面のまん中に細い線で */
+#sysMsg { left: 50%; top: 40%; transform: translate(-50%, -50%); text-align: center; opacity: 0; white-space: nowrap; }
+#sysMsg.on { animation: sysIn 2.6s ease-out forwards; }
+#sysMsg small { display: block; font-size: 11px; letter-spacing: .4em; color: var(--c, var(--op)); margin-bottom: 4px; }
+#sysMsg b { display: block; font-size: 30px; letter-spacing: .3em; padding: 6px 26px; border-top: 1px solid var(--c, var(--op)); border-bottom: 1px solid var(--c, var(--op)); background: linear-gradient(90deg, transparent, rgba(10,20,22,.75) 20%, rgba(10,20,22,.75) 80%, transparent); text-shadow: 0 0 12px var(--c, var(--op)); }
+#sysMsg span { display: block; font-size: 13px; letter-spacing: .2em; color: var(--tx2); margin-top: 6px; }
+@keyframes sysIn { 0% { opacity: 0; letter-spacing: .6em; } 10% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; } }
+/* 残量わずかのときの画面のふち */
+#warnEdge { inset: 0; opacity: 0; box-shadow: inset 0 0 90px 10px rgba(208,72,52,.55); }
+#warnEdge.on { animation: edgePulse 1.1s ease-in-out infinite; }
+@keyframes edgePulse { 0%, 100% { opacity: .25; } 50% { opacity: .8; } }
+/* 撃破の判（大きな漢字） */
+#stamp { left: 50%; top: 58%; transform: translate(-50%, -50%); opacity: 0; font-size: 58px; font-weight: 900; letter-spacing: .1em; color: #f2efe6; padding: 0 16px; border: 3px solid currentColor; text-shadow: 0 2px 0 rgba(0,0,0,.35); }
+#stamp.on { animation: stampIn 1.7s ease-out forwards; }
+#stamp small { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 6px; font-size: 13px; letter-spacing: .25em; font-weight: 700; white-space: nowrap; color: var(--tx); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+@keyframes stampIn { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.9) rotate(-6deg); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(.94) rotate(-6deg); } 20% { transform: translate(-50%, -50%) scale(1) rotate(-6deg); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1) rotate(-6deg); } }
 
 /* 観戦のカメラの札 */
 #camCap { top: 120px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: var(--pn); padding: 4px 12px 4px 0; font-size: 13px; }
@@ -152,6 +184,55 @@ body.touch #camCap { top: 100px; left: 4px; transform: none; }
 body.touch #banner b, body.touch #banner span { font-size: 15px; padding: 6px 8px; }
 body.touch #banner em { font-size: 14px; padding: 6px 8px; }
 @media (max-width: 760px) { #booth { width: 300px; } #booth p { font-size: 12px; } }
+/* スマホの横持ち：まん中をあける。上＝得点板、その下に実況1行。左上＝体とエーテル、その下にオペレーター2行。
+   右上＝作戦図。右下＝ボタンをまとめる。下のまん中＝ギアの枠を小さく。左下＝スティック */
+@media (orientation: landscape) and (max-height: 520px) {
+  body.touch #top { left: 50%; right: auto; transform: translateX(-50%); top: 2px; }
+  body.touch #clock { min-width: 52px; padding: 1px 5px; }
+  body.touch #clock b { font-size: 16px; }
+  body.touch #clock span { font-size: 9px; }
+  body.touch .sc { padding: 2px 5px 3px 9px; }
+  body.touch .sc b { font-size: 9px; }
+  body.touch .sc span { font-size: 16px; }
+  body.touch .sc i u.f { width: 13px; height: 13px; }
+  body.touch #radarBox { top: 2px; right: 2px; width: 92px; padding: 1px; }
+  body.touch #radarBox.big { top: 50%; width: min(90vh, 60vw); }
+  body.touch #status { top: 2px; left: 2px; transform: scale(.56); padding: 4px 6px; }
+  body.touch #booth { top: 40px; left: 50%; transform: translateX(-50%); width: auto; max-width: 52vw; }
+  body.touch #booth h4 { display: none; }
+  body.touch #booth p { font-size: 10px; padding: 2px 6px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  body.touch #booth p b { display: inline-block; margin-right: 5px; padding: 0 4px; font-size: 9px; }
+  body.touch #oplog { top: 88px; bottom: auto; left: 2px; right: auto; width: 34vw; max-width: 270px; }
+  body.touch #oplog p { font-size: 10px; padding: 2px 6px; line-height: 1.35; }
+  body.touch #oplog p:nth-last-of-type(n+3) { display: none; }
+  body.touch #locCap { top: 160px; left: 4px; }
+  body.touch #locCap b { font-size: 16px; }
+  body.touch #slots { bottom: 4px; gap: 2px; }
+  body.touch .srow { gap: 2px; }
+  body.touch .srow .side { width: 40px; font-size: 10px; padding: 2px 4px; white-space: nowrap; }
+  body.touch .srow .side small { display: none; }
+  body.touch .sl { width: 56px; padding: 1px 3px 3px; }
+  body.touch .sl i { font-size: 8px; }
+  body.touch .sl b { font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
+  body.touch .sl em { font-size: 8px; right: 3px; top: 1px; }
+  body.touch #tStick { left: 22px; bottom: 20px; width: 100px; height: 100px; }
+  body.touch #tStick i { left: 30px; top: 30px; }
+  body.touch #touchUi button { width: 50px; height: 50px; padding: 0; font-size: 10px; white-space: nowrap; letter-spacing: -.03em; }
+  body.touch #touchUi [data-t="fire"] { right: 16px; bottom: 16px; width: 74px; height: 74px; font-size: 13px; }
+  body.touch #touchUi [data-t="sub"] { right: 98px; bottom: 10px; width: 54px; height: 54px; }
+  body.touch #touchUi [data-t="optm"] { right: 94px; bottom: 72px; }
+  body.touch #touchUi [data-t="jump"] { right: 22px; bottom: 100px; width: 54px; height: 54px; }
+  body.touch #touchUi [data-t="step"] { right: 80px; bottom: 128px; }
+  body.touch #touchUi [data-t="zoom"] { right: 152px; bottom: 112px; width: 44px; height: 44px; }
+  body.touch #touchUi [data-t="bail"] { right: 150px; bottom: 62px; width: 44px; height: 44px; font-size: 10px; }
+  body.touch #touchUi [data-t="split"] { right: 136px; bottom: 162px; width: 42px; height: 42px; font-size: 10px; }
+  body.touch #touchUi [data-t="route"] { right: 26px; bottom: 162px; width: 42px; height: 42px; font-size: 10px; }
+  body.touch #spec { top: 40px; left: 50%; transform: translateX(-50%); width: auto; max-width: 70vw; }
+  body.touch #camCap { top: 74px; left: 50%; transform: translateX(-50%); }
+  body.touch #toast { top: 26%; font-size: 12px; padding: 4px 10px; }
+  body.touch #stamp { font-size: 40px; }
+  body.touch #sysMsg b { font-size: 22px; padding: 4px 18px; }
+}
 
 /* ===== 画面（タイトル・結果）===== */
 .screen { position: fixed; inset: 0; overflow-y: auto; background: var(--bg); display: flex; justify-content: center; align-items: flex-start; padding: 28px 12px 60px;
@@ -196,8 +277,8 @@ body.touch #banner em { font-size: 14px; padding: 6px 8px; }
 .cfg .sndp { flex: 1; min-width: 0; }
 .sndp label, .cfg .sndp label { width: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 400; color: var(--tx2); }
 .sndp input[type=range] { width: 78px; accent-color: var(--acc); }
-.sndMute { border: 1px solid var(--tx); background: var(--tx); color: #12161a; font-weight: 700; font-size: 13px; padding: 4px 12px; cursor: pointer; }
-.sndMute.off { background: #151a20; color: var(--tx2); border-color: var(--ln); }
+.sndMute, .sndVoice { border: 1px solid var(--tx); background: var(--tx); color: #12161a; font-weight: 700; font-size: 13px; padding: 4px 12px; cursor: pointer; }
+.sndMute.off, .sndVoice.off { background: #151a20; color: var(--tx2); border-color: var(--ln); }
 .sheet.small .sndp { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--ln); flex-direction: column; align-items: stretch; }
 .sheet.small .sndp label { justify-content: space-between; }
 .roles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
@@ -238,6 +319,12 @@ body.touch #banner em { font-size: 14px; padding: 6px 8px; }
 .gcard img { width: 100%; aspect-ratio: 5 / 3; display: block; border-bottom: 1px solid #0c0f12; }
 .gcard .gp { position: absolute; right: 0; top: 0; background: var(--acc); color: #12161a; font-weight: 700; font-size: 15px; min-width: 26px; text-align: center; padding: 2px 6px; }
 .gcard b { display: block; font-size: 16px; padding: 6px 10px 4px; background: #e4e7e2; color: #12161a; letter-spacing: .05em; }
+.gcard .gw { display: flex; align-items: center; gap: 6px; margin: 5px 10px 0; font-size: 11px; color: var(--tx); font-variant-numeric: tabular-nums; }
+.gcard .gw .wb { flex: 1; height: 4px; background: #2b333b; }
+.gcard .gw .wb s { display: block; height: 100%; background: var(--tx2); }
+.gcard .gw.heavy .wb s { background: var(--acc); }
+.gcard .gw .ws { color: var(--acc); font-weight: 700; }
+#stTxt .wt.hv { color: var(--acc); font-weight: 700; }
 .gcard em { font-style: normal; font-size: 10px; letter-spacing: .3em; color: var(--tx2); border-bottom: 1px solid var(--ln); margin: 0 10px; padding: 3px 0 2px; }
 .gcard p { font-size: 11px !important; line-height: 1.55 !important; margin: 5px 10px 0 !important; color: #bfc5c0 !important; }
 .gcard small { margin: 6px 10px 0; font-size: 11px; color: #e07a62; font-weight: 700; }

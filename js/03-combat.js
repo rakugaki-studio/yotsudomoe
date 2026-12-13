@@ -65,7 +65,7 @@ function damage(u, dmg, part, src, o) {
   if (S.prac && src && src.isPlayer) S.prac.dmg += dmg;
   if (src) { u.lastHit = src; u.lastHitT = S.t; }
   noteEngage(src, u);
-  addFx({ k: 'hit', x: u.x, y: u.y, z: u.z, c: TEAMS[u.team].col });
+  addFx({ k: 'hit', x: u.x, y: u.y, z: u.z, c: TEAMS[u.team].col, a: fromA, h: part === 'head' ? 1.72 : part === 'torso' ? 1.25 : part === 'rarm' || part === 'larm' ? 1.35 : 0.55, m: !!o.melee, big: dmg >= 20 });
   if (p.hp <= 0) {
     if (part === 'head' || part === 'torso') { bailout(u, src, part === 'head' ? '頭に致命傷' : '胴に致命傷', o.g); return; }
     p.hp = 0; p.lost = true; limbLost(u, part, src);
@@ -90,7 +90,7 @@ function bailCredit(u, killer, why) {
   if (killer && killer.team !== u.team) return killer;
   if (why === '任意の離脱') return null;
   const lh = u.lastHit;
-  if (lh && lh.team !== u.team && (u.leak > 0.05 || S.t - u.lastHitT <= C.ASSIST_T)) return lh;
+  if (lh && lh.team !== u.team && (u.leak > 0.05 * LEAK_K || S.t - u.lastHitT <= C.ASSIST_T)) return lh;
   return null;
 }
 function bailout(u, killer, why, g) {
@@ -103,11 +103,15 @@ function bailout(u, killer, why, g) {
   if (credit) { S.teams[credit.team].kp += C.KILL; credit.kills++; }
   if (S.dbg) console.log('BAIL t=' + S.t.toFixed(1) + ' ' + u.role + ' why=' + why + ' by=' + (credit ? credit.role + '/' + g + ' d=' + Math.hypot(credit.x - u.x, credit.y - u.y).toFixed(0) : '-') +
     ' tr=' + u.tr.toFixed(0) + ' parts=' + PARTS.map(p => p + ':' + u.parts[p].hp.toFixed(0)).join(',') + ' sh=' + (shieldInfo(u) ? 'on' : 'off') + ' ' + (u.gear('m') || '-') + '/' + (u.gear('s') || '-'));
-  addFx({ k: 'bail', x: u.x, y: u.y, z: u.z, c: TEAMS[u.team].col });
+  addFx({ k: 'bail', x: u.x, y: u.y, z: u.z, c: TEAMS[u.team].col, id: u.id });   // id：自分の離脱をカメラが見送るとき使う
   const v = S.viewTeam;
   const txt = '緊急離脱：' + tnm(u) + '（' + why + '）' + (credit ? '　' + TEAMS[credit.team].nm + ' +1' + (u.indirect ? '（傷をつけた）' : '') : '　得点なし');
   opMsg(txt, u.team === v ? 'bad' : credit && credit.team === v ? 'good' : 'info');
   if (u.isPlayer) toast('緊急離脱した');
+  if (!S.sim && typeof sysMsg === 'function') {   // 中継の演出：自分の離脱はシステムの文字と声、自分の撃破は大きな判
+    if (u.isPlayer) { sysMsg('システム', '緊急離脱', why === '任意の離脱' ? '自分で戦場をはなれた' : '戦闘続行不能（' + why + '）', '#e4e7e2'); if (typeof sndAlert === 'function') sndAlert('bail', why === '任意の離脱' ? '緊急離脱。' : '戦闘続行不能。緊急離脱。'); }
+    else if (credit && credit.isPlayer) killStamp(u);
+  }
   if (typeof castBail === 'function') castBail(u, credit, why, g);
 }
 function tryBail(u) {
@@ -223,17 +227,18 @@ function melee(u, side, g, ang, opt) {
       const P = u.isPlayer && typeof R !== 'undefined' && R.aim && R.aim.h !== undefined, tgt = u.ai && u.ai.tgt;
       const d0 = P ? Math.max(1, Math.hypot(R.aim.x - u.x, R.aim.z - u.y)) : tgt ? Math.max(1, Math.hypot(tgt.x - u.x, tgt.y - u.y)) : 12;
       const tz = P ? R.aim.h : tgt ? tgt.z + 1.1 : u.z + 1.3;
+      const kz = clamp((tz - u.z - 1.3) / d0, -4, 4);   // 体の中心から狙った点へ。刃は1.3m前から出るので、その分の高さから
       S.bullets.push({ team: u.team, owner: u, g, x: u.x + Math.cos(ang) * 1.3, y: u.y + Math.sin(ang) * 1.3, vx: Math.cos(ang) * O.spd, vy: Math.sin(ang) * O.spd, spd: O.spd,
-        life: O.rng, dmg: O.dmg, smul: 1, pw: HITW.melee, blade: true, z: u.z + 1.3, kz: clamp((tz - u.z - 1.3) / d0, -1.5, 1.5), ox: u.x, oy: u.y });
+        life: O.rng, dmg: O.dmg, smul: 1, pw: HITW.melee, blade: true, z: u.z + 1.3 + kz * 1.3, kz, ox: u.x, oy: u.y, oz: u.z + 1.3 });
       return true;
     }
     if (O.type === 'dash') { startDash(u, ang, O.dist, 0.32); addFx({ k: 'pad', x: u.x, y: u.y, z: u.z, a: ang, c: col }); return true; }
     // 飛び斬り：三日月形の斬撃がまっすぐ飛ぶ（幅は O.w の片側、高さは狙った所へ）。並んだ敵はまとめて斬り、建物・壁で止まる
     const P = u.isPlayer && typeof R !== 'undefined' && R.aim && R.aim.h !== undefined, tgt = u.ai && u.ai.tgt;
     const d0 = P ? Math.max(2, Math.hypot(R.aim.x - u.x, R.aim.z - u.y)) : tgt ? Math.max(2, Math.hypot(tgt.x - u.x, tgt.y - u.y)) : 12;
-    const z0 = u.z + 1.25, tz = P ? R.aim.h : tgt ? tgt.z + 1.15 : z0;
+    const z0 = u.z + 1.25, tz = P ? R.aim.h : tgt ? tgt.z + 1.15 : z0, kz = clamp((tz - z0) / d0, -2, 2);
     S.bullets.push({ team: u.team, owner: u, g, x: u.x + Math.cos(ang) * 1.1, y: u.y + Math.sin(ang) * 1.1, vx: Math.cos(ang) * O.spd, vy: Math.sin(ang) * O.spd, spd: O.spd,
-      life: O.rng, dmg: O.dmg, smul: O.smul, pw: HITW.melee, wave: O.w, hitSet: [], z: z0, kz: clamp((tz - z0) / d0, -0.8, 0.8), ox: u.x, oy: u.y, kind: 'wave' });
+      life: O.rng, dmg: O.dmg, smul: O.smul, pw: HITW.melee, wave: O.w, hitSet: [], z: z0 + kz * 1.1, kz, ox: u.x, oy: u.y, oz: z0, kind: 'wave' });
     addFx({ k: 'slash', x: u.x, y: u.y, z: u.z, a: ang, r: 3.2, arc: 0.7, c: col, gid: g });
     return true;
   }
@@ -292,9 +297,10 @@ function fire(u, side, g, tx, ty) {
   if (S.tod !== 'day') u.flash = Math.max(u.flash, D.type === 'shoot' ? 0.2 : 0.45);   // 銃口の光
   if (D.loud) { u.loudT = S.t; opLoud(u); }
   const sx = u.x + Math.cos(a0) * 1.3, sy = u.y + Math.sin(a0) * 1.3;
-  const z0 = u.z + 1.4, kz = clamp((aimZ(u, tx, ty) - z0) / Math.max(1, dist), -2, 2);   // 弾の高さは狙った点へまっすぐ
+  const z0 = u.z + 1.4, kz = clamp((aimZ(u, tx, ty) - z0) / Math.max(1, dist), -4, 4);   // 弾の高さは体の中心から狙った点へまっすぐ
+  const zAt = (x, y) => z0 + kz * ((x - u.x) * Math.cos(a0) + (y - u.y) * Math.sin(a0));   // 体の中心からの線の上の高さ（弾は1.3m前から出るので、その分だけ上下にずらす）
   const base = { team: u.team, owner: u, g, dmg: lead ? 0 : dm * (mark ? 0.8 : 1), smul: D.smul, pierce: !!D.pierce || lead, lead, mark, bld: lead ? 0 : (D.bld || 0) / sk,
-    blast: lead ? 0 : (D.rad || 0) * (1 - 0.15 * (sk - 1)), cs: 0.32 / Math.sqrt(sk), pw: D.type === 'snipe' ? HITW.snipe : HITW.ranged, spd: sp, kind: D.type, z: z0, kz, ox: u.x, oy: u.y };
+    blast: lead ? 0 : (D.rad || 0) * (1 - 0.15 * (sk - 1)), cs: 0.32 / Math.sqrt(sk), pw: D.type === 'snipe' ? HITW.snipe : HITW.ranged, spd: sp, kind: D.type, z: zAt(sx, sy), kz, ox: u.x, oy: u.y, oz: z0 };
   addFx({ k: 'muz', x: sx, y: sy, z: u.z, a: a0, big: D.type === 'snipe', g: D.type === 'shoot', gid: g, lead });
   if (D.kick) {   // 狙撃銃の反動：自分は照準がはね上がる（一部だけもどる）。重銃は体ごと後ろへ押される
     u.kickT = S.t;
@@ -307,15 +313,17 @@ function fire(u, side, g, tx, ty) {
     if (D.sub === 'curve') {   // 曲射弾：前もって決めた軌道（経由点）どおりに飛ぶ。弾は一列に続く
       const paths = curvePlan(u, tx, ty, rg).paths, gap = 1.1 / Math.sqrt(sk);
       for (let i = 0; i < n; i++) {
-        const pa = paths[i % paths.length], k = Math.floor(i / paths.length);
-        S.bullets.push({ ...base, x: sx, y: sy, z: pa.P[0][2], kz: 0, vx: Math.cos(a0) * sp, vy: Math.sin(a0) * sp, life: rg + k * gap,
-          path: { P: pa.P, C: pa.C, s: -k * gap, k: 0 } });
+        const pa = paths[i % paths.length], k = Math.floor(i / paths.length), s0 = -k * gap * (0.75 + Math.random() * 0.5);   // 間かくも少しふぞろいに
+        // 弾ごとに軌道から少しずれる（横 jl・上下 jz、m）。途中でいちばん広がり、狙った所でも少しだけばらける（curveOff）
+        S.bullets.push({ ...base, x: sx, y: sy, z: pa.P[0][2], kz: 0, vx: Math.cos(a0) * sp, vy: Math.sin(a0) * sp, life: rg - s0,
+          path: { P: pa.P, C: pa.C, s: s0, k: 0, jl: k ? (Math.random() * 2 - 1) * C.CURVE_JL : 0, jz: k ? (Math.random() * 2 - 1) * C.CURVE_JZ : 0 } });
       }
     } else {
       const home = D.sub === 'homing' ? homingTarget(u, tx, ty) : null;
       for (let i = 0; i < n; i++) {
         const a = a0 + (Math.random() - 0.5) * 2 * spr;
-        S.bullets.push({ ...base, x: sx + (Math.random() - 0.5) * 1.2, y: sy + (Math.random() - 0.5) * 1.2, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rg, home });
+        const x = sx + (Math.random() - 0.5) * 1.2, y = sy + (Math.random() - 0.5) * 1.2;
+        S.bullets.push({ ...base, x, y, z: zAt(x, y), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rg, home });
       }
     }
   } else if (D.sub === 'lob') {   // 擲弾：山なりに飛んで、狙った点で爆ぜる（建物はこえる）
@@ -348,6 +356,13 @@ function curvePlan(u, tx, ty, rg) {
   if (route.length) return { paths: [mkPath([[sx, sy, z0], ...route.map(p => [p.x, p.y, p.z]), [tx, ty, tz]])], route };
   const L = Math.max(6, dist), mx = (sx + tx) / 2, my = (sy + ty) / 2, px = -Math.sin(a0), py = Math.cos(a0), bend = L * 0.38, mz = (z0 + tz) / 2 + 0.5;
   return { paths: [-1, 1].map(s => mkPath([[sx, sy, z0], [mx + px * bend * s, my + py * bend * s, mz], [tx, ty, tz]])), route };
+}
+// 曲射弾1発ぶんの軌道からのずれ（m）。f は道のりの割合 0〜1。出てすぐは0から広がり、途中でいちばん広く、狙った所では 35% だけ残る
+function curveOff(q, a, c, f) {
+  if (!q.jl && !q.jz) return [0, 0, 0];
+  const dx = c[0] - a[0], dy = c[1] - a[1], l = Math.hypot(dx, dy) || 1;
+  const w = Math.min(1, f / 0.12) * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, f)));
+  return [-dy / l * q.jl * w, dx / l * q.jl * w, q.jz * w];
 }
 // 点の列を通るなめらかな曲線（Catmull-Rom）を 0.8m おきの点にする。C は始めからの道のり
 function mkPath(Q) {
@@ -426,10 +441,10 @@ function homingTarget(u, tx, ty) {
 }
 // 即着弾：撃った人の体の中心から光線を引き、いちばん手前の人・建物・壁・缶・地面に当てる（弾と同じ判定）
 function hitscan(u, sx, sy, a, rg, base) {
-  const dx = Math.cos(a), dy = Math.sin(a), ox = u.x, oy = u.y;
-  const b = { team: u.team, lead: base.lead, x: ox + dx * rg, y: oy + dy * rg, z: base.z + base.kz * rg };
-  const h = segHit(b, ox, oy, base.z), bt = h ? h.t : rg, t0 = Math.min(1.3, bt);
-  addFx({ k: 'tracer', x: ox + dx * t0, y: oy + dy * t0, z: base.z + base.kz * t0 - 1.35, z2: base.z - 1.35 + base.kz * bt, x2: ox + dx * bt, y2: oy + dy * bt, c: TEAMS[u.team].col });
+  const dx = Math.cos(a), dy = Math.sin(a), ox = u.x, oy = u.y, z0 = base.oz;
+  const b = { team: u.team, lead: base.lead, x: ox + dx * rg, y: oy + dy * rg, z: z0 + base.kz * rg };
+  const h = segHit(b, ox, oy, z0), bt = h ? h.t : rg, t0 = Math.min(1.3, bt);
+  addFx({ k: 'tracer', x: ox + dx * t0, y: oy + dy * t0, z: z0 + base.kz * t0 - 1.35, z2: z0 - 1.35 + base.kz * bt, x2: ox + dx * bt, y2: oy + dy * bt, c: TEAMS[u.team].col });
   if (!h) return;
   if (h.k === 'unit') damage(h.e, base.dmg, h.part, u, { fx: ox, fy: oy, smul: base.smul, pierce: base.pierce, lead: base.lead, mark: base.mark, g: base.g });
   else if (h.k === 'drum') hitDrum(h.d, base.dmg, u, base.g);
@@ -572,14 +587,13 @@ function jump(u, side, tx, ty, up) {
 function flingEl() { return 0.7 - IN.pitch * 1.8; }
 // ジャンプ：だれでも使える。足が地面（屋根）についているときだけ、1段だけ（C.JUMPS）。空中でさらに跳ぶには跳板・隆壁
 function doJump(u, a) {
-  if (!u.alive || u.weights >= 3 || u.tr < 1.2 || u.slowT > 0) return false;
+  if (!u.alive || u.weights >= 3 || u.slowT > 0) return false;   // 跳ぶだけではエーテルは減らない
   if (!u.air) u.jumps = 0;
   else if (C.JUMPS <= 1) return false;   // 落ちている途中もふくめ、空中では跳べない
   if (u.jumps >= C.JUMPS) return false;
   const air = u.air;
   u.jumps++; u.dash = null; u.air = true;
   u.vz = (air ? C.AIR_V : C.JUMP_V) * jumpMob(u);
-  u.tr -= air ? 0.35 : 0.15;
   if (a !== undefined && a !== null) { const sp = Math.max(Math.hypot(u.vx, u.vy), speedOf(u) * 1.1); u.vx = Math.cos(a) * sp; u.vy = Math.sin(a) * sp; }
   if (air) addFx({ k: 'hop', x: u.x, y: u.y, z: u.z, c: TEAMS[u.team].col });
   else if (typeof sndEv === 'function') sndEv('jump', u.x, u.y, u.z, { me: u === sndMe() });
@@ -587,6 +601,7 @@ function doJump(u, a) {
 }
 // 弾をどの高さへ向けて撃つか（自分は照準の先、AIは近くの敵の胸）
 function aimZ(u, tx, ty) {
+  if (u.aimOv && Math.hypot(u.aimOv[0] - tx, u.aimOv[1] - ty) < 0.5) return u.aimOv[2];   // エイムアシストで寄せた点
   if (u.isPlayer && typeof R !== 'undefined' && R.aim && R.aim.h !== undefined && Math.hypot(R.aim.x - tx, R.aim.z - ty) < 0.5) return R.aim.h;
   let best = null, bd = 4;
   for (const e of S.units) if (e.alive && e.team !== u.team) { const d = Math.hypot(e.x - tx, e.y - ty); if (d < bd) { bd = d; best = e; } }
@@ -595,7 +610,7 @@ function aimZ(u, tx, ty) {
 }
 const hitsBody = (e, z) => z > e.z - 0.25 && z < e.z + 2.1;   // 弾の高さが体の高さに入っているか
 function startDash(u, a, dist, dur) {   // ステップ・突進：脚がないと短く、重りでも短く
-  dist *= legMob(u) * Math.pow(0.75, u.weights);
+  dist *= legMob(u) * Math.pow(0.75, u.weights) * wtMob(u, C.WT_DASH);
   u.dash = { vx: Math.cos(a) * dist / dur, vy: Math.sin(a) * dist / dur, t: dur, dur }; }
 function layWire(u, side, tx, ty) {
   const D = GEARS.ito;
@@ -642,17 +657,17 @@ function updBullets(dt) {
     while (rem > 0 && !b.dead) {
       const st = Math.min(rem, 1.2, b.lob ? 1.2 : Math.max(0.01, b.life)); rem -= st;   // 射程の終わりで止まる（最後の一歩で行きすぎない）
       const px = b.x, py = b.y, pz = b.z;
-      if (b.path) {   // 曲射弾：決めた軌道の上を進む（終わったら最後の向きにまっすぐ）
+      if (b.path) {   // 曲射弾：決めた軌道の上を進む（終わったら最後の向きにまっすぐ）。弾ごとに軌道から少しずれる
         const q = b.path, P = q.P, C = q.C; q.s += st;
-        const s = Math.max(0, q.s);
-        if (s >= C[C.length - 1]) {
-          const a = P[P.length - 2], c = P[P.length - 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1;
-          b.x = c[0]; b.y = c[1]; b.vx = (c[0] - a[0]) / l * b.spd; b.vy = (c[1] - a[1]) / l * b.spd;
-          b.kz = clamp((c[2] - a[2]) / l, -1.5, 1.5); b.z = c[2] - b.kz * st; b.path = null;
+        const s = Math.max(0, q.s), Lp = C[C.length - 1];
+        if (s >= Lp) {
+          const a = P[P.length - 2], c = P[P.length - 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, [ox, oy, oz] = curveOff(q, a, c, 1);
+          b.x = c[0] + ox; b.y = c[1] + oy; b.vx = (c[0] - a[0]) / l * b.spd; b.vy = (c[1] - a[1]) / l * b.spd;
+          b.kz = clamp((c[2] - a[2]) / l, -1.5, 1.5); b.z = c[2] + oz - b.kz * st; b.path = null;
         } else {
           while (C[q.k + 1] < s) q.k++;
-          const a = P[q.k], c = P[q.k + 1], t = (s - C[q.k]) / ((C[q.k + 1] - C[q.k]) || 1);
-          const nx = a[0] + (c[0] - a[0]) * t, ny = a[1] + (c[1] - a[1]) * t, nz = a[2] + (c[2] - a[2]) * t;
+          const a = P[q.k], c = P[q.k + 1], t = (s - C[q.k]) / ((C[q.k + 1] - C[q.k]) || 1), [ox, oy, oz] = curveOff(q, a, c, s / Lp);
+          const nx = a[0] + (c[0] - a[0]) * t + ox, ny = a[1] + (c[1] - a[1]) * t + oy, nz = a[2] + (c[2] - a[2]) * t + oz;
           const l = Math.hypot(nx - px, ny - py); if (l > 1e-4) { b.vx = (nx - px) / l * b.spd; b.vy = (ny - py) / l * b.spd; }
           b.x = nx; b.y = ny; b.kz = (nz - b.z) / Math.max(st, 1e-6);
         }
@@ -674,14 +689,14 @@ function updBullets(dt) {
       }
       // この一歩の線分で、いちばん手前で当たったものに当てる（人・建物・壁・ドラム缶・地面）。
       // 撃った直後の一歩は撃った人の体の中心から見る（目の前の敵や、すぐ前の壁をすりぬけない）
-      const first = b.ox !== undefined, sx0 = first ? b.ox : px, sy0 = first ? b.oy : py;
-      let hit = segHit(b, sx0, sy0, pz);
+      const first = b.ox !== undefined, sx0 = first ? b.ox : px, sy0 = first ? b.oy : py, sz0 = first && b.oz !== undefined && pz !== undefined ? b.oz : pz;
+      let hit = segHit(b, sx0, sy0, sz0);
       b.ox = undefined;
       while (hit && hit.k === 'unit' && b.wave) {   // 飛び斬りは人を斬っても止まらず、そのまま飛ぶ
         b.hitSet.push(hit.e);
         hitUnit(hit.e, { ...b, x: hit.ax + hit.dx * hit.t, y: hit.ay + hit.dy * hit.t, hitPart: hit.part });
         addFx({ k: 'spark', x: hit.e.x, y: hit.e.y, z: (hit.e.z || 0) + 0.1 });
-        hit = segHit(b, sx0, sy0, pz);
+        hit = segHit(b, sx0, sy0, sz0);
       }
       if (hit) { resolveHit(b, hit); break; }
       if (b.life <= 0) { if (b.blast) explode(b, b.x, b.y); b.dead = true; }

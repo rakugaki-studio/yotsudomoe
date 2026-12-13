@@ -194,7 +194,7 @@ function updUnit(u, dt) {
   if (u.tr <= 0) { bailout(u, null, u.leak > drain ? 'エーテル切れ（漏出）' : 'エーテル切れ'); return; }
 
   if (S.arena && u.ai) arenaGoal(u);   // 1対1：行き先は囲いの中
-  if (u.isPlayer) playerControl(u, dt); else if (u.dummy) dummyUpdate(u, dt); else aiUpdate(u, dt);
+  if (u.isPlayer) playerControl(u, dt); else if (u.frozen) { u.vx = u.vy = 0; } else if (u.dummy) dummyUpdate(u, dt); else aiUpdate(u, dt);   // frozen：確認用（?show）で動かない
   if (!u.alive) return;
 
   const ox = u.x, oy = u.y;

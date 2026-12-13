@@ -5,7 +5,7 @@ const IN = { keys: {}, pressed: {}, md: [false, false, false], mp: [false, false
   fireHold: false, subHold: false, bailHold: 0 };
 
 function look(dx, dy) {
-  const k = R.scope ? V3.cam.fov / 62 * 1.1 : IN.zoom ? 0.4 : 1;   // スコープ中は画角に合わせて細かく
+  const k = (R.scope ? V3.cam.fov / 62 * 1.1 : IN.zoom ? 0.4 : 1) * (IN.asNear ? ASSIST.fric : 1);   // スコープ中は画角に合わせて細かく。アシストの近くでは少しねばる
   IN.yaw += dx * 0.0026 * k;
   IN.pitch = clamp(IN.pitch + dy * 0.0022 * k, -0.6, 0.8);
 }
@@ -112,7 +112,7 @@ function touchBtn(k, down) {
 function playerActions(dt) {
   const u = S.player, P = IN.pressed;
   if (P.KeyP || (P.Escape && !IN.locked)) setPause(!S.paused);
-  if (P.KeyH) document.getElementById('keys').classList.toggle('hide');
+  if (P.KeyH) { IN.keysOpen = !IN.keysOpen; keyHint.last = null; }   // 操作のキーの一覧を開く・とじる（ふだんは「H 操作」だけ）
   if (P.KeyM) document.getElementById('radarBox').classList.toggle('big');
   if (P.KeyC) IN.zoom = !IN.zoom;
   if ((!u || !u.alive) && (P.Tab || P.KeyN)) cycleFollow();
@@ -134,9 +134,9 @@ function playerActions(dt) {
     if (P.KeyQ) useGear(u, 'm', ax, ay, true);
     if (P.KeyE) useGear(u, 's', ax, ay, true);
     if (P.Space) doJump(u, (u.mvx || u.mvy) ? Math.atan2(u.mvy, u.mvx) : null);   // ジャンプ（空中でも続けて）
-    if ((P.ShiftLeft || P.ShiftRight) && u.cd.dash <= 0 && u.tr > 1.5 && u.weights < 3) {
+    if ((P.ShiftLeft || P.ShiftRight) && u.cd.dash <= 0 && u.weights < 3) {   // ステップ：エーテルは減らない（1秒に1回）
       const a = (u.mvx || u.mvy) ? Math.atan2(u.mvy, u.mvx) : u.ang;
-      u.tr -= 0.5; setCd(u, 'dash', 1); startDash(u, a, 7, 0.2);
+      setCd(u, 'dash', 1); startDash(u, a, 7, 0.2);
     }
     for (const [b, side] of [[0, 'm'], [2, 's']]) if (IN.mp[b] && u.gear(side) === 'shield') useGear(u, side, ax, ay, false);
     if (IN.keys.KeyB) {
@@ -151,7 +151,8 @@ function playerActions(dt) {
 }
 function aimPoint(u) {
   const d = Math.hypot(R.aim.x - u.x, R.aim.z - u.y);
-  if (d < 3) return [u.x + Math.cos(IN.yaw) * 20, u.y + Math.sin(IN.yaw) * 20];
+  // 近すぎる所（足もとの地面など）はまっすぐ前へ。ただし照準が敵に乗っていれば、近くてもその点へ（カメラは肩の横なので、まっすぐ前だと照準から0.85mずれる）
+  if (d < 3 && !(R.aim.unit && d > 0.3)) return [u.x + Math.cos(IN.yaw) * 20, u.y + Math.sin(IN.yaw) * 20];
   return [R.aim.x, R.aim.z];
 }
 // 毎ステップ：移動・向き・押しっぱなしの攻撃
@@ -170,13 +171,40 @@ function playerControl(u, dt) {
   u.ang = Math.atan2(ay - u.y, ax - u.x);
   const fireM = IN.touch ? IN.fireHold : IN.md[0];
   const fireS = IN.touch ? IN.subHold : IN.md[2];
-  if (fireM && u.gear('m') !== 'shield') useGear(u, 'm', ax, ay, false);
-  if (fireS && u.gear('s') !== 'shield') useGear(u, 's', ax, ay, false);
+  const asM = assistTarget(u, 'm'), asS = assistTarget(u, 's');
+  IN.asNear = !!(asM || asS);
+  for (const [on, side, as] of [[fireM, 'm', asM], [fireS, 's', asS]]) {
+    if (!on || u.gear(side) === 'shield') continue;
+    u.aimOv = as; useGear(u, side, as ? as[0] : ax, as ? as[1] : ay, false); u.aimOv = null;
+  }
+}
+// ===== エイムアシスト（少しだけ）：狙撃銃をのぞく銃（type 'gun'。擲弾銃は山なりなのでなし）だけ =====
+// 照準の向きから ang rad（近いときは横 lat m ぶん）以内に見えている敵の胸があれば、撃つ向きを pull だけその胸へ寄せる。
+// 照準がすでに敵の体に乗っているときは何もしない。近くにいる間は見回しが fric 倍にねばる
+const ASSIST = { ang: 0.035, lat: 0.5, maxAng: 0.08, pull: 0.5, fric: 0.8 };
+const ASV = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
+function assistTarget(u, side) {
+  const g = u.gear(side), D = g && GEARS[g];
+  if (!D || D.type !== 'gun' || D.sub === 'lob' || !u.canUse(side, g) || !R.aim || R.aim.unit || !ASV || !V3.cam) return null;
+  const c = V3.cam.position, f = V3.cam.getWorldDirection(ASV);
+  let best = null, ba = Infinity;
+  for (const e of S.units) {
+    if (!e.alive || e.team === u.team || !visibleTo(u.team, e)) continue;
+    const ez = bodyBase(e) + 1.25, dx = e.x - c.x, dy = ez - c.y, dz = e.y - c.z, d = Math.hypot(dx, dy, dz);
+    if (d < 1 || Math.hypot(e.x - u.x, e.y - u.y) > D.rng) continue;
+    const a = Math.acos(clamp((dx * f.x + dy * f.y + dz * f.z) / d, -1, 1)), lim = Math.min(ASSIST.maxAng, Math.max(ASSIST.ang, ASSIST.lat / d));
+    if (a < lim && a < ba && rayFree(u.x, u.y, e.x, e.y, u.z + 1.4, ez)) { ba = a; best = { d, dx, dy, dz }; }
+  }
+  if (!best) return null;
+  const p = ASSIST.pull, { d } = best;
+  let nx = f.x * (1 - p) + best.dx / d * p, ny = f.y * (1 - p) + best.dy / d * p, nz = f.z * (1 - p) + best.dz / d * p;
+  const l = Math.hypot(nx, ny, nz) || 1;
+  return [c.x + nx / l * d, c.z + nz / l * d, c.y + ny / l * d];   // ゲームの x, y と高さ
 }
 function cycleFollow() {
   const list = S.units.filter(u => u.alive && (S.omni || u.team === S.viewTeam));
   if (!list.length) return;
-  R.auto = false;
+  R.auto = false; R.skipBail = true;   // 自分の離脱の見送りもやめる
   const i = list.indexOf(R.follow);
   R.follow = list[(i + 1) % list.length];
 }

@@ -92,7 +92,7 @@ function refreshTitle() {
   $('#lo').innerHTML = row('m', 'メイン<small>右手</small>', ['1', '2', '3', '4']) + row('s', 'サブ<small>左手</small>', ['5', '6', '7', '8']);
   document.querySelectorAll('#lo .slot').forEach(b => {
     b.onclick = () => openPicker(b.dataset.side, +b.dataset.i);
-    b.onmouseenter = () => { const g = loadout()[b.dataset.side][+b.dataset.i]; $('#gdesc').textContent = g ? GEARS[g].nm + '：' + GEARS[g].d : '枠を押すと、ギアの一覧が開きます。'; };
+    b.onmouseenter = () => { const g = loadout()[b.dataset.side][+b.dataset.i]; $('#gdesc').textContent = g ? GEARS[g].nm + '（重さ ' + fmtKg(gearWt(g)) + '）：' + GEARS[g].d : '枠を押すと、ギアの一覧が開きます。'; };
   });
   $('#gdesc').textContent = '枠を押すと、ギアの一覧が開きます。';
 }
@@ -111,7 +111,7 @@ function openPicker(side, i) {
     const G = GEARS[g], dup = g !== cur && L[side].includes(g), over = G.pt > room;
     const why = dup ? 'この手にもう入っている' : over ? `コストが足りない（あと${room}）` : '';
     return `<button class="gcard${g === cur ? ' cur' : ''}${why ? ' no' : ''}" data-g="${g}"${why ? ' disabled' : ''}>
-      <img src="${gearIcon(g)}" alt=""><span class="gp">${G.pt}</span><b>${G.nm}</b><em>内容</em><p>${G.d}</p>${why ? `<small>${why}</small>` : ''}</button>`;
+      <img src="${gearIcon(g)}" alt=""><span class="gp">${G.pt}</span><b>${G.nm}</b>${wtLine(g)}<em>内容</em><p>${G.d}</p>${why ? `<small>${why}</small>` : ''}</button>`;
   };
   const groups = GEAR_GROUPS.map(([cat, sub]) => {
     const list = GEAR_ORDER.filter(g => GEARS[g].cat === cat);
@@ -122,7 +122,7 @@ function openPicker(side, i) {
   $('#gearPick').innerHTML = `<div class="sheet wide">
     <h2>ギア一覧 <small>${sideNm} の ${key} 番に入れるギアを選ぶ</small></h2>
     <div class="cost">${costBar(loadCost(L) - gearPt(cur))}</div>
-    <p class="gnote">右上の数字がコスト。合計 ${C.COST_MAX} までしか組めません。いま入っているギアと入れかえるときは、その分のコストがもどります。</p>
+    <p class="gnote">右上の数字がコスト。合計 ${C.COST_MAX} までしか組めません。いま入っているギアと入れかえるときは、その分のコストがもどります。<br>重さは、手に持っている（起動している）ギアだけにかかります。両手の合計が ${C.WT_FREE}kg をこえると、こえた分だけ足が遅く・跳ぶのが低く・ステップが短くなります（「足 −%」は障壁といっしょに持ったとき）。</p>
     ${basic}${groups}
     <div class="go"><button id="gpClear">空きにする</button><button id="gpBack" class="main">もどる</button></div></div>`;
   const put = g => { const L2 = loadout(); L2[side][i] = g; CFG.m = L2.m; CFG.s = L2.s; saveCfg(); closePicker(); refreshTitle(); };
@@ -135,6 +135,12 @@ function openPicker(side, i) {
   const pk = $('#gearPick'); pk.classList.remove('hide'); pk.scrollTop = 0;
 }
 function closePicker() { $('#gearPick').classList.add('hide'); }
+// カードの重さの行：数字と棒（いちばん重い機関砲で満タン）。手に持つだけで遅くなる重さなら色を変える
+function wtLine(g) {
+  const w = gearWt(g), mx = Math.max(...Object.values(GEAR_WT)), slow = w + 0.5 > C.WT_FREE;   // 障壁(0.5)といっしょに持ってこえるか
+  const sp = Math.round((1 - Math.max(C.WT_MIN, 1 - C.WT_SPD * Math.max(0, w + 0.5 - C.WT_FREE))) * 100);
+  return `<span class="gw${w >= 6 ? ' heavy' : ''}"><span>重さ ${fmtKg(w)}</span><span class="wb"><s style="width:${Math.max(4, w / mx * 100)}%"></s></span>${slow && sp > 0 ? `<span class="ws">足 −${sp}%</span>` : ''}</span>`;
+}
 
 // ギアの絵：線だけの簡単な図（カードと枠で使う）
 function gearIcon(id) {
@@ -197,6 +203,8 @@ function buildHow() {
   <p>右手（メイン）4枠と左手（サブ）4枠から、<b>1つずつ</b>起動できます。同じ手の別のギアを起動すると、前のものは切れます。たとえば「太刀＋障壁」から左手で隠れ外套を起動すると、障壁は消えます。透明化はほかのギアを全部止め、重り弾は反対の手の射撃ギアといっしょにしか使えません。障壁を両手で起動すると全方位の守りになります。</p>
   <h3>ギアのコスト</h3>
   <p>ギアにはそれぞれコストがあり、8つの枠に入れたギアの合計が <b>${C.COST_MAX}</b> までしか組めません。強いギアほどコストが高く、たとえば重銃は${GEARS.juu2.pt}、透明化は${GEARS.toumei.pt}、障壁や跳板は1です。両手に同じギアを入れると、それぞれ数えます。レーダーと緊急離脱は全員が持つ基本装備で、コストはかかりません。タイトルの枠を押すとギアの一覧が開きます。</p>
+  <h3>ギアの重さ</h3>
+  <p>ギアにはそれぞれ重さがあります（変形刃や障壁は${fmtKg(GEARS.hari.wt)}以下、太刀は${fmtKg(GEARS.tachi.wt)}、長銃は${fmtKg(GEARS.chou.wt)}、重銃は${fmtKg(GEARS.juu2.wt)}、機関砲は${fmtKg(GEARS.kikan.wt)}）。数えるのは <b>いま手に持っている（起動している）ギアだけ</b>です。両手の合計が ${C.WT_FREE}kg をこえると、こえた1kgごとに足が約${Math.round(C.WT_SPD * 100)}%遅くなり、跳ぶ力とステップの距離も少し落ちます。重い武器のまま走りまわらず、移動のあいだは軽いギアに持ちかえると速く動けます。いまの重さは左下に出ます。</p>
   <h3>索敵</h3>
   <p>名前の札は見えている敵、点線の札は味方が見ている敵、ひし形はレーダーだけの反応、×は最後に見た位置です（建物ごしにも出ます）。右上はレーダー。味方から${C.RADAR}m以内の敵が映りますが、隠れ外套を着た相手は映りません（撃つと一瞬だけ反応が出ます）。夜は見える距離が短く、撃つと銃口の光で見つかりやすくなります。雪の日は足あとが残ります。</p>
   <h3>商業施設のステージ</h3>
@@ -231,6 +239,59 @@ function buildHow() {
   $('#howClose').onclick = () => $('#how').classList.add('hide');
 }
 
+// 確認用：?show=距離 敵を1人、目の前（その距離・既定9m）に立たせて動かなくする。演出を撮るため
+//  &esh=1 敵の障壁を張る ／ &shot=回数 自分のメインを敵へ撃つ ／ &efire=1 敵がこちらへ撃つ ／ &crack=1〜3 敵のひび（エーテルを減らし漏出させる）
+//  &bail=秒 その時に敵を離脱させる ／ &pbail=秒 自分が離脱 ／ &low=1 自分のエーテルを残りわずかに ／ &freeze=秒 その時に止める（演出の途中を撮る）
+//  &ui=ミリ秒 freeze のあと、画面の文字（撃破の判・警告など）の動きをその時点で止める
+function showcase() {
+  const u = S.player, e = S.units.find(x => x.alive && x.team !== u.team); if (!e) return;
+  const d = +Q.get('show') > 2 ? +Q.get('show') : 9;
+  for (let k = 0; k < 24; k++) {   // 開けた所をさがす（前が空いている向き）
+    const a = u.ang + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.26, x = u.x + Math.cos(a) * d, y = u.y + Math.sin(a) * d;
+    if (!circleHits(x, y, 1.2) && !inWater(x, y) && rayFree(u.x, u.y, x, y)) { e.x = x; e.y = y; u.ang = IN.yaw = a; break; }
+  }
+  e.z = 0; e.vx = e.vy = 0; e.ang = Math.atan2(u.y - e.y, u.x - e.x); e.frozen = true;
+  for (const x of S.units) if (x !== u && x !== e && x.alive) { x.x = 4 + x.id * 3; x.y = 4; x.frozen = true; }   // ほかの人は地図のすみへ
+  u.tr = u.maxT * 4; u.maxT *= 4;
+  if (Q.get('esh')) { e.slots.s[0] = 'shield'; e.act.s = -1; setAct(e, 's', 0); e.shv = 1; e.shMode = 'wide'; }
+  const cr = +Q.get('crack') || 0;
+  if (cr) { e.tr = e.maxT * [1, 0.3, 0.15, 0.06][cr]; e.parts.larm.wound = 10; e.parts.torso.wound = 5; e.leak = 0.6; S.mistWarm = 1.2; }
+  let last = -9;
+  const act = t => {   // t：始めてからの秒
+    e.vx = e.vy = 0; if (e.alive) e.ang = Math.atan2(u.y - e.y, u.x - e.x);
+    u.ang = IN.yaw = Math.atan2(e.y - u.y, e.x - u.x);
+    if (Q.get('shot') && t > 0.3 && (S.nShow || 0) < +Q.get('shot') && t - last > 0.09) { u.cd.m = 0; u.tr = u.maxT; if (useGear(u, 'm', e.x, e.y, false)) { S.nShow = (S.nShow || 0) + 1; last = t; } }
+    if (Q.get('efire') && t > 0.3 && e.alive) { e.cd.m = 0; e.tr = e.maxT; useGear(e, 'm', u.x, u.y, false); }
+    if (Q.get('bail') && t >= +Q.get('bail') && e.alive) bailout(e, u, '確認', u.gear('m'));
+    if (Q.get('pbail') && t >= +Q.get('pbail') && u.alive) bailout(u, e, '胴に致命傷', e.gear('m'));   // 自分の離脱の表示
+  };
+  if (Q.get('low')) { u.tr = u.maxT * 0.2; u.leak = 0.4; }   // 自分の残量わずかの表示
+  if (Q.get('freeze')) {   // 撮るとき：試合の時間をその秒まで一気に進めて止め、演出をその時点から見せる
+    const T = +Q.get('freeze');
+    if (typeof SND !== 'undefined') SND.hold = true;
+    for (let t = 0; t < T && !S.over; t += STEP) { act(t); step(STEP); }
+    if (typeof SND !== 'undefined') SND.hold = false;
+    for (const f of S.fx) { f.tFx = f.t; f.t = 0; }
+    S.speed = 0; console.log('SHOWOUT t=' + S.t.toFixed(2) + ' fx=' + S.fx.map(f => f.k).join(',') + ' shots=' + (S.nShow || 0) + ' alive=' + e.alive + ' tr=' + (e.tr / e.maxT).toFixed(2));
+    if (Q.get('ui')) setTimeout(() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = +Q.get('ui'); } }, 900);   // 画面の文字の動きをその時点（ミリ秒）で止める
+    if (Q.get('pbail')) setTimeout(() => { const b = R.bc, c = V3.cam.position, r = v => v.x.toFixed(1) + ',' + v.y.toFixed(1) + ',' + v.z.toFixed(1);
+      console.log('BAILCAM ' + (b ? 'p=' + r(b.p) + ' at=' + u.x.toFixed(1) + ',' + u.y.toFixed(1) + ' d=' + Math.hypot(b.p.x - u.x, b.p.z - u.y).toFixed(1) : 'none') + ' cam=' + r(c) + ' follow=' + (R.follow && R.follow.isPlayer)); }, 1500);
+    return;
+  }
+  const t0 = S.t, iv = setInterval(() => { if (!S || S.over) { clearInterval(iv); return; } act(S.t - t0); }, 16);
+}
+// 確認用：?quick=1&lineup=1 ほかの隊員を前に横一列にならべ、正面から撮る（顔・髪型・制服のちがいを見る）。&ld=距離
+function lineup() {
+  const u = S.player, rest = S.units.filter(x => x !== u && x.alive), D = +Q.get('ld') || 7, n = rest.length;
+  for (let k = 0; k < 36; k++) {   // 全員が空いた所に立てる向きをさがす
+    const a = u.ang + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.17, px = -Math.sin(a), py = Math.cos(a);
+    const pos = rest.map((x, i) => { const o = (i - (n - 1) / 2) * 0.85; return [u.x + Math.cos(a) * D + px * o, u.y + Math.sin(a) * D + py * o]; });
+    if (k < 35 && pos.some(([x, y]) => circleHits(x, y, 0.6) || inWater(x, y))) continue;
+    rest.forEach((x, i) => { x.x = pos[i][0]; x.y = pos[i][1]; x.z = 0; x.vx = x.vy = 0; x.ang = Math.atan2(u.y - x.y, u.x - x.x); x.frozen = true; });
+    u.ang = IN.yaw = a; R.line = { cx: u.x, cy: u.y, tx: u.x + Math.cos(a) * D, ty: u.y + Math.sin(a) * D };
+    break;
+  }
+}
 // ===== 試合開始 =====
 // cont：1対1の次の本（前の本の設定をそのまま使う）
 function startGame(demo, cont) {
@@ -327,9 +388,13 @@ function startGame(demo, cont) {
   $('#banner').classList.remove('on');
   $('#title').classList.add('hide'); $('#result').classList.add('hide'); $('#pause').classList.add('hide');
   $('#hud').classList.remove('hide');
-  R.follow = null; R.zMul = 1; R.parts = [];
+  hudTick.sc = ''; $('#warnEdge').classList.remove('on'); $('#sysMsg').classList.remove('on'); $('#stamp').classList.remove('on');
+  setTimeout(showLocCap, 600);   // 場所の字幕
+  R.follow = null; R.zMul = 1; R.parts = []; R.skipBail = false; R.bc = null;
   if (S.player) { R.cam.x = S.player.x; R.cam.y = S.player.y; IN.yaw = openDir(S.player); S.player.ang = IN.yaw; }
   IN.pitch = S.player ? 0.12 : 0.32; IN.zoom = !!Q.get('zoom'); R.aim = { x: 0, z: 0, d: 0 };
+  if (Q.get('show') && S.player) showcase();
+  if (Q.get('lineup') && S.player) lineup();
   $('#marks').classList.remove('hide');
   $('#lockHint').classList.toggle('hide', !S.player || IN.touch || IN.locked);
   buildSlots(); buildKeys();
@@ -397,6 +462,7 @@ function keyHint(u) {
   if (IN.touch) { if (keyHint.last !== '') { el.innerHTML = ''; keyHint.last = ''; } return; }
   const gm = u.gear('m'), gs = u.gear('s'), A = [];
   const k = (key, txt) => `<span><b>${key}</b>${txt}</span>`;
+  if (!IN.keysOpen) { const h = k('H', '操作'); if (h !== keyHint.last) { el.innerHTML = h; keyHint.last = h; } return; }   // ふだんはとじておく
   A.push(k('WASD', '移動'), k('マウス', '見回す'));
   if (gm) A.push(k('左クリック', GEARS[gm].nm));
   if (gs) A.push(k('右クリック', GEARS[gs].nm));
@@ -408,7 +474,7 @@ function keyHint(u) {
   else if ([gm, gs].includes('shield')) A.push(k('F', '障壁の広さ'));
   if ([gm, gs].some(g => g && GEARS[g].type === 'shoot')) A.push(k('R', '割り振り'), k('T', '分割'));
   if (u.has('kyoku')) A.push(k('X', '曲げ方'), k('Z', '自動'));
-  A.push(k('1〜4 / 5〜8', 'ギア'), k('B長押し', '離脱'), k('P', '止める'));
+  A.push(k('1〜4 / 5〜8', 'ギア'), k('B長押し', '離脱'), k('P', '止める'), k('H', 'とじる'));
   const h = A.join('');
   if (h !== keyHint.last) { el.innerHTML = h; keyHint.last = h; }
 }
@@ -427,9 +493,45 @@ function touchVis(u) {
   };
   for (const [t, on] of Object.entries(vis)) { const b = document.querySelector(`#touchUi [data-t="${t}"]`); if (b) b.classList.toggle('hide', !on); }
 }
+// 隊員の顔のアイコン（作戦図のこまと同じ絵。隊員ごとに一度だけ描く）
+const FACES = new Map();
+function faceURL(u) {
+  let s = FACES.get(u.id); if (s) return s;
+  const c = document.createElement('canvas'); c.width = c.height = 40;
+  drawFace(c.getContext('2d'), u, 20, 20, 18, 0.6);
+  s = c.toDataURL(); FACES.set(u.id, s); if (FACES.size > 80) FACES.delete(FACES.keys().next().value);
+  return s;
+}
+// ===== 中継の演出：場所の字幕・システムの文字・残量の警告・撃破の判 =====
+const replay = el => { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); };
+function showLocCap() {
+  const el = $('#locCap'), u = S && (S.player || S.units[0]); if (!el || !u || S.mode === 'practice') return;
+  const place = S.stage === 'mall' ? '商業施設' : '住宅街';
+  el.innerHTML = `<small>現在地</small><b>${TOD_JP[S.tod]}の${place}</b><span>${gridName(u.x, u.y)} 地区 ・ ${WEATHER_JP[S.weather]}</span>`;
+  replay(el);
+}
+function sysMsg(head, big, sub, col) {
+  const el = $('#sysMsg'); if (!el) return;
+  el.style.setProperty('--c', col || '#62d3bf');
+  el.innerHTML = `<small>${head}</small><b>${big}</b>${sub ? `<span>${sub}</span>` : ''}`;
+  replay(el);
+}
+function killStamp(v) {
+  const el = $('#stamp'); if (!el) return;
+  el.innerHTML = `撃破<small>${TEAMS[v.team].nm} ${v.name}</small>`; el.style.color = '#f2efe6'; el.style.borderColor = TEAMS[v.team].col;
+  replay(el);
+}
+// 自分のエーテルが少なくなったら、画面のふちを赤く脈打たせ、一度だけ知らせる
+function lowWarn(u) {
+  const el = $('#warnEdge'); if (!el) return;
+  const fr = u && u.alive ? u.tr / u.maxT : 1, low = fr < 0.25;
+  if (low !== el.classList.contains('on')) el.classList.toggle('on', low);
+  if (low && !u.lowWarned) { u.lowWarned = true; sysMsg('警告', 'エーテル残量わずか', u.leak > 0.05 * LEAK_K ? '漏出が続いている・退くか、決めにいくか' : '障壁とギアの使いすぎに注意', '#d0583e'); if (typeof sndAlert === 'function') sndAlert('warn', 'エーテル残量、わずか'); }
+}
 function hudTick() {
   if (!S) return;
   const V = S.viewTeam;
+  lowWarn(S.player);
   const left = S.dur - S.t;
   const tw = `${TOD_JP[S.tod]}・${WEATHER_JP[S.weather]}${S.dark ? '・<em>停電</em>' : ''}`;
   if (S.mode === 'practice') {   // 練習：経過時間と記録
@@ -444,10 +546,12 @@ function hudTick() {
     $('#scores').innerHTML = side(0) + `<div class="sc mid"><b>第${D.round}本</b><small>先に${D.need}本</small></div>` + side(1);
   } else {
   $('#clock').innerHTML = `<small>${STAGE_JP[S.stage]}</small><b class="${left <= 60 && !S.over ? 'low' : ''}">${fmtT(left)}</b><span>${tw}</span>`;
-  $('#scores').innerHTML = S.teams.map(T => {
+  // 得点板：部隊ごとに合計点と、隊員の顔（離脱した人は暗く）
+  const sc = S.teams.map(T => {
     const mem = S.units.filter(u => u.team === T.id), al = teamAlive(T.id);
-    return `<div class="sc${T.id === V && !S.omni ? ' me' : ''}${al ? '' : ' out'}" style="--c:${TEAMS[T.id].col}"><b>${TEAMS[T.id].nm}</b><span>${T.kp + T.sp}</span><i>${mem.map(u => `<u class="${u.alive ? '' : 'x'}"></u>`).join('')}</i></div>`;
+    return `<div class="sc${T.id === V && !S.omni ? ' me' : ''}${al ? '' : ' out'}" style="--c:${TEAMS[T.id].col}"><b>${TEAMS[T.id].nm}</b><span>${T.kp + T.sp}</span><i>${mem.map(u => `<u class="f${u.alive ? '' : ' x'}" style="background-image:url(${faceURL(u)})"></u>`).join('')}</i></div>`;
   }).join('');
+  if (sc !== hudTick.sc) { $('#scores').innerHTML = sc; hudTick.sc = sc; }
   }
   // オペレーター
   $('#oplog').innerHTML = '<h4>オペレーター</h4>' + S.log.slice(-5).map(l => `<p class="${l.kind}" style="opacity:${Math.max(0.4, 1 - (S.t - l.t) / 40)}"><i>${fmtT(S.mode === 'practice' ? l.t : S.dur - l.t)}</i>${l.txt}</p>`).join('');
@@ -463,18 +567,18 @@ function hudTick() {
     const si = shieldInfo(u);
     const lines = [`<div class="tr"><span>エーテル</span><b>${Math.max(0, u.tr).toFixed(0)}</b><small>/ ${u.maxT}</small></div>`,
       `<div class="bar"><i style="width:${clamp(u.tr / u.maxT, 0, 1) * 100}%"></i></div>`];
-    if (u.leak > 0.05) lines.push(`<div class="warn">漏出 −${u.leak.toFixed(2)}/秒</div>`);
-    lines.push(`<div>障壁 ${u.shBreak > 0 ? '割れた・あと' + Math.ceil(u.shBreak) + '秒' : Math.round(u.shv * 100) + '%'}（${u.shMode === 'wide' ? '広い' : '集中'}${si && si.full ? '・全方位' : ''}）</div>`);
-    lines.push(`<div>弾の割り振り：${PRESETS[u.preset].nm}${SPLITS[u.split || 0] > 1 ? '・分割×' + SPLITS[u.split] : ''}</div>`);
+    if (u.leak > 0.05 * LEAK_K) lines.push(`<div class="warn">漏出 −${u.leak.toFixed(2)}/秒</div>`);
+    // 数字と、いま起きている状態だけ（操作の説明・ギアの説明は出さない。障壁の広さ・弾の割り振り・盾/剣はギアの枠に出る）
+    { const sp = Math.round((1 - wtMob(u)) * 100); if (sp > 0) lines.push(`<div class="${sp >= 15 ? 'wt hv' : 'wt'}">重さ ${fmtKg(heldWt(u))}・足 −${sp}%</div>`); }
+    if (u.shBreak > 0) lines.push(`<div class="warn">障壁 割れた・あと${Math.ceil(u.shBreak)}秒</div>`);
+    else if (si) lines.push(`<div>障壁 ${Math.round(u.shv * 100)}%${si.full ? '・全方位' : ''}</div>`);
     keyHint(u); touchVis(u);
-    if (u.has('tateken')) lines.push(`<div>盾剣：${u.tkMode === 'tate' ? '盾' : '剣'}（受け ${Math.round(u.gv * 100)}%）${IN.touch ? '（構えで切りかえ）' : '（F で切りかえ）'}</div>`);
+    if (u.has('tateken')) lines.push(`<div>受け ${Math.round(u.gv * 100)}%</div>`);
     else { const gi = guardInfo(u); if (gi && gi.kind === 'blade') lines.push(`<div>刃で受ける ${Math.round(u.gv * 100)}%</div>`); }
-    if (u.has('kyoku')) lines.push(`<div>曲射弾：${CURVE_JP[u.curveMode || 'auto']}${IN.touch ? '（曲げ方で切りかえ）' : '（X 切りかえ・Z 自動）'}</div>`);
+    if (u.has('kyoku')) lines.push(`<div>曲射弾：${CURVE_JP[u.curveMode || 'auto']}</div>`);
     if (u.weights) lines.push(`<div class="warn">重り ${u.weights}</div>`);
-    if (u.has('gaitou')) lines.push('<div>外套：レーダーに映らない</div>');
-    if (u.has('toumei')) lines.push('<div>透明化中：ほかのギアは使えない</div>');
-    if (S.dark) lines.push(S.teams[u.team].nv ? '<div>暗視：あり</div>' : `<div class="warn">暗視に切りかえ中（${Math.max(0, Math.ceil(S.teams[u.team].nvT - S.t))}秒）</div>`);
-    if (u.markT.some((t, i) => i !== u.team && t > S.t)) lines.push('<div class="warn">標識：敵のレーダーに映っている</div>');
+    if (S.dark && !S.teams[u.team].nv) lines.push(`<div class="warn">暗視まで ${Math.max(0, Math.ceil(S.teams[u.team].nvT - S.t))}秒</div>`);
+    if (u.markT.some((t, i) => i !== u.team && t > S.t)) lines.push('<div class="warn">標識がついている</div>');
     if (!u.alive) lines.push(`<div class="warn">離脱：${u.outWhy}</div>`);
     $('#stTxt').innerHTML = lines.join('');
     document.querySelectorAll('#slots .sl').forEach(d => {
@@ -504,44 +608,106 @@ function drawBody(u) {
   c.fillText('左', 19, 124); c.fillText('右', 71, 124);
   for (let i = 0; i < u.weights; i++) c.fillRect(4 + i * 9, 112, 7, 7);
 }
-// 作戦図のこま：部隊色の輪の中に、その隊員の顔（髪の色・型）。右下に役割の1文字
+// 作戦図のこま：部隊色の輪の中に、その隊員の顔（3Dの人形と同じ髪の色・型・目）。右下に役割の1文字
 function drawFace(c, u, x, y, r, s) {
-  const L = lookOf(u), col = TEAMS[u.team].col, sel = u.isPlayer || u === R.follow;
-  c.save();
+  const col = TEAMS[u.team].col, sel = u.isPlayer || u === R.follow, ri = r * 0.8;
   c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill();
-  c.beginPath(); c.arc(x, y, r * 0.8, 0, 6.283); c.clip();
-  c.fillStyle = '#2b3038'; c.fillRect(x - r, y - r, r * 2, r * 2);
-  c.fillStyle = L.skin; c.beginPath(); c.ellipse(x, y + r * 0.12, r * 0.5, r * 0.58, 0, 0, 6.283); c.fill();
-  c.fillStyle = col; c.fillRect(x - r, y + r * 0.62, r * 2, r);   // えり
-  c.fillStyle = L.hair; c.beginPath(); c.ellipse(x, y - r * 0.22, r * 0.62, r * 0.48, 0, Math.PI, 0); c.fill();
-  if (L.style === 0) { c.beginPath(); for (let i = 0; i < 5; i++) { const a = Math.PI + i * Math.PI / 4; c.moveTo(x + Math.cos(a) * r * 0.5, y - r * 0.22 + Math.sin(a) * r * 0.35); c.lineTo(x + Math.cos(a) * r * 0.85, y - r * 0.22 + Math.sin(a) * r * 0.7); c.lineTo(x + Math.cos(a + 0.4) * r * 0.5, y - r * 0.22 + Math.sin(a + 0.4) * r * 0.35); } c.fill(); }
-  else if (L.style === 1) { c.fillRect(x - r * 0.62, y - r * 0.25, r * 0.2, r * 0.75); c.fillRect(x + r * 0.42, y - r * 0.25, r * 0.2, r * 0.75); }
-  c.fillRect(x - r * 0.45, y - r * 0.28, r * 0.9, r * 0.16);   // 前髪
-  c.fillStyle = '#1c1a22'; c.fillRect(x - r * 0.25, y + r * 0.02, r * 0.1, r * 0.2); c.fillRect(x + r * 0.15, y + r * 0.02, r * 0.1, r * 0.2);
-  c.restore();
+  c.drawImage(faceIcon(u, ri), x - ri, y - ri, ri * 2, ri * 2);
   c.strokeStyle = sel ? '#eef0ec' : '#0d0f12'; c.lineWidth = (sel ? 2.5 : 1.5) * s; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.stroke();
   // 役割の札
   const t = r * 0.62, tx = x + r * 0.72, ty = y + r * 0.72;
   c.fillStyle = '#0d0f12'; c.fillRect(tx - t / 2, ty - t / 2, t, t);
   c.fillStyle = '#fff'; c.font = `700 ${t * 0.85}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ROLE_MARK[u.role] || '・', tx, ty + 0.5 * s);
 }
-// 作戦図：暗いモニターに街の図・部隊色のこま（役割の1文字）・動く向きの矢印
+// 輪の中の顔の絵。大きさごとに一度だけ描いて使い回す（作戦図は毎フレーム描きなおすので）
+const FACE_IC = new Map();
+function faceIcon(u, ri) {
+  const n = Math.max(8, Math.ceil(ri * 2)), key = u.id + '|' + u.team + '|' + n;
+  let cv = FACE_IC.get(key);
+  if (!cv) {
+    cv = document.createElement('canvas'); cv.width = cv.height = n;
+    drawPortrait(cv.getContext('2d'), u, n / 2, n / 2, n / 2);
+    FACE_IC.set(key, cv); if (FACE_IC.size > 160) FACE_IC.delete(FACE_IC.keys().next().value);
+  }
+  return cv;
+}
+// 顔の絵（胸から上）：とがったあご・とがった前髪とよこの髪・立てえりの制服。目は 3D の顔と同じかき方（小さいときは簡単に）
+//  q：輪の半径。形は q を1とした数で書く（hx, hy が顔のまん中）
+function drawPortrait(c, u, cx, cy, q) {
+  const L = lookOf(u), T = TEAMS[u.team], ink = '#141317', st = L.style, small = q < 22;
+  const mix = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
+  const dk = mix(T.ink, '#1d1f25', 0.45), hl = mix(L.hair, '#ffffff', 0.3), ln = '#ecebe6';
+  const hx = cx, hy = cy - 0.02 * q, X = v => hx + v * q, Y = v => hy + v * q;
+  const poly = (fill, P) => { c.beginPath(); c.moveTo(X(P[0]), Y(P[1])); for (let i = 2; i < P.length; i += 2) c.lineTo(X(P[i]), Y(P[i + 1])); c.closePath(); c.fillStyle = fill; c.fill(); c.stroke(); };
+  c.save(); c.beginPath(); c.arc(cx, cy, q, 0, 6.283); c.clip();
+  c.fillStyle = '#2b3038'; c.fillRect(cx - q, cy - q, q * 2, q * 2);
+  c.lineJoin = 'round'; c.lineCap = 'round'; c.strokeStyle = ink; c.lineWidth = Math.max(0.8, q * 0.045);
+  // うしろ髪（長めの型・結んだ型）
+  if (st === 1 || st === 4) poly(L.hair, [-0.62, -0.2, -0.68, 0.62, -0.42, 0.5, -0.22, 0.66, 0.22, 0.66, 0.42, 0.5, 0.68, 0.62, 0.62, -0.2]);
+  if (st === 2) poly(L.hair, [0.42, -0.52, 0.9, -0.28, 0.98, 0.22, 0.86, 0.76, 0.72, 0.3, 0.52, 0.05]);
+  // 首・上着の肩（暗い色の切りかえと白い線）・立てえり
+  poly(L.skin, [-0.13, 0.4, -0.13, 0.78, 0.13, 0.78, 0.13, 0.4]);
+  c.fillStyle = 'rgba(110,58,48,.3)'; c.fillRect(X(-0.13), Y(0.5), 0.26 * q, 0.16 * q);   // あごの下の影
+  poly(T.col, [-1.1, 1.1, -1.06, 0.86, -0.7, 0.74, -0.24, 0.7, 0.24, 0.7, 0.7, 0.74, 1.06, 0.86, 1.1, 1.1]);
+  poly(dk, [-1.06, 0.86, -0.7, 0.74, -0.24, 0.7, 0.24, 0.7, 0.7, 0.74, 1.06, 0.86, 1.08, 0.97, 0.7, 0.87, 0.24, 0.83, -0.24, 0.83, -0.7, 0.87, -1.08, 0.97]);
+  c.strokeStyle = ln; c.lineWidth = Math.max(0.6, q * 0.03); c.beginPath(); c.moveTo(X(-1.08), Y(1.0)); c.lineTo(X(-0.7), Y(0.9)); c.lineTo(X(0.7), Y(0.9)); c.lineTo(X(1.08), Y(1.0)); c.stroke();
+  c.strokeStyle = ink; c.lineWidth = Math.max(0.8, q * 0.045);
+  poly(dk, [-0.3, 0.64, -0.27, 0.86, -0.04, 0.92, -0.07, 0.6]);
+  poly(dk, [0.3, 0.64, 0.27, 0.86, 0.04, 0.92, 0.07, 0.6]);
+  c.strokeStyle = ln; c.lineWidth = Math.max(0.6, q * 0.03); c.beginPath(); c.moveTo(X(0), Y(0.93)); c.lineTo(X(0), Y(1.1)); c.stroke();   // ファスナー
+  c.strokeStyle = ink; c.lineWidth = Math.max(0.8, q * 0.045);
+  // 耳と顔（とがったあご）
+  for (const sd of [-1, 1]) { c.beginPath(); c.ellipse(X(sd * 0.5), Y(0.14), 0.07 * q, 0.12 * q, 0, 0, 6.283); c.fillStyle = L.skin; c.fill(); c.stroke(); }
+  c.beginPath(); c.moveTo(X(-0.5), Y(-0.3)); c.lineTo(X(-0.5), Y(0.12)); c.quadraticCurveTo(X(-0.47), Y(0.44), X(-0.1), Y(0.63)); c.lineTo(X(0), Y(0.67));
+  c.lineTo(X(0.1), Y(0.63)); c.quadraticCurveTo(X(0.47), Y(0.44), X(0.5), Y(0.12)); c.lineTo(X(0.5), Y(-0.3)); c.closePath();
+  c.fillStyle = L.skin; c.fill(); c.stroke();
+  // 目・まゆ・口（前髪より先に描く：まゆは前髪の下）
+  if (!small) faceFeat(c, X(0), Y(0.17), 0.115 * q, Object.assign({}, L, { browC: mix(L.hair, '#000000', 0.45) }), false);
+  else {
+    for (const sd of [-1, 1]) {
+      c.fillStyle = ink; c.beginPath(); c.ellipse(X(sd * 0.22), Y(0.19), 0.085 * q, 0.125 * q, 0, 0, 6.283); c.fill();
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(X(sd * 0.22 - 0.03), Y(0.15), Math.max(0.6, 0.035 * q), 0, 6.283); c.fill();
+    }
+    if (q >= 14) { c.strokeStyle = '#6b3b37'; c.lineWidth = Math.max(0.6, q * 0.03); c.beginPath(); c.moveTo(X(-0.05), Y(0.5)); c.lineTo(X(0.05), Y(0.5)); c.stroke(); c.strokeStyle = ink; c.lineWidth = Math.max(0.8, q * 0.045); }
+  }
+  // 前髪とよこの髪：とがった房のぎざぎざ（型ごとに長さ・向き・はね）
+  const sl = st === 1 || st === 4 ? 0.52 : st === 2 ? 0.38 : 0.28, sk = st === 1 ? 0.1 : 0, P = [-0.56, sl, -0.66, sl - 0.12];
+  if (st === 0 || st === 4) P.push(-0.76, 0.0, -0.66, -0.06);
+  P.push(-0.66, -0.3);
+  if (st === 0) P.push(-0.88, -0.48, -0.68, -0.56, -0.74, -0.82, -0.5, -0.76);
+  P.push(-0.5, -0.92, 0, -1.02, 0.5, -0.92);
+  if (st === 0) P.push(0.74, -0.82, 0.68, -0.56, 0.88, -0.48);
+  P.push(0.66, -0.3);
+  if (st === 0 || st === 4) P.push(0.66, -0.06, 0.76, 0.0);
+  P.push(0.66, sl - 0.12, 0.56, sl, 0.42, 0.0);
+  for (let i = 0, nb = 5; i <= nb; i++) {   // 右のこめかみから左へ：根もと（-0.24）と先（0〜0.04）を交互に
+    const xb = 0.44 - 0.88 * i / nb; P.push(xb, -0.24);
+    if (i < nb) { const xt = xb - 0.088 + sk; P.push(xt, st === 3 && Math.abs(xt) < 0.12 ? -0.15 : 0.0 + (i % 2) * 0.04); }
+  }
+  P.push(-0.42, 0.0);
+  poly(L.hair, P);
+  c.strokeStyle = hl; c.lineWidth = Math.max(0.8, q * 0.05);   // 髪のつや
+  c.beginPath(); c.arc(X(0), Y(-0.22), 0.52 * q, Math.PI * 1.18, Math.PI * 1.42); c.stroke();
+  c.beginPath(); c.arc(X(0), Y(-0.22), 0.52 * q, Math.PI * 1.56, Math.PI * 1.78); c.stroke();
+  c.restore();
+}
+// 作戦図：オペレーターの青緑のモニター（暗い地に細い光の線）に街の図・光る顔のこま（役割の1文字）・動く向きの矢印
 function drawRadar() {
   const cv = $('#radar'), c = cv.getContext('2d'), W = cv.width, k = W / C.MAP, s = W / 440, V = S.viewTeam, TV = S.teams[V];
   c.setTransform(1, 0, 0, 1, 0, 0);
-  c.fillStyle = '#14181d'; c.fillRect(0, 0, W, W);
+  c.fillStyle = '#0c191b'; c.fillRect(0, 0, W, W);
   // 道路の細かい方眼
-  c.strokeStyle = 'rgba(150,172,166,.07)'; c.lineWidth = 1;
+  c.strokeStyle = 'rgba(90,200,180,.07)'; c.lineWidth = 1;
   c.beginPath(); for (let i = 1; i < 36; i++) { c.moveTo(i * W / 36, 0); c.lineTo(i * W / 36, W); c.moveTo(0, i * W / 36); c.lineTo(W, i * W / 36); } c.stroke();
   // 運河（橋は道の色のまま）
-  c.fillStyle = '#1d3a48';
+  c.fillStyle = '#10364a';
   for (let i = 0; i < N * N; i++) if (M.water[i] === 1) c.fillRect((i % N) * CS * k, Math.floor(i / N) * CS * k, CS * k + 0.6, CS * k + 0.6);
-  c.fillStyle = '#2a323b'; c.strokeStyle = '#46525e'; c.lineWidth = 1 * s;
+  c.fillStyle = '#142c30'; c.strokeStyle = '#2c6663'; c.lineWidth = 1 * s;
   for (const b of M.blds) if (b.alive && b.kind !== 'terrace' && b.kind !== 'ramp') { c.fillRect(b.x * k, b.y * k, b.w * k, b.h * k); c.strokeRect(b.x * k + .5, b.y * k + .5, b.w * k - 1, b.h * k - 1); }
   // 高台（2段目は明るく）と坂
-  for (const b of M.blds) if (b.kind === 'terrace' || b.kind === 'ramp') { c.fillStyle = b.kind === 'ramp' ? '#3a4a45' : b.tier === 2 ? '#4f6058' : '#3d4c47'; c.fillRect(b.x * k, b.y * k, b.w * k + 0.6, b.h * k + 0.6); }
+  for (const b of M.blds) if (b.kind === 'terrace' || b.kind === 'ramp') { c.fillStyle = b.kind === 'ramp' ? '#1f4441' : b.tier === 2 ? '#2a5a54' : '#204a45'; c.fillRect(b.x * k, b.y * k, b.w * k + 0.6, b.h * k + 0.6); }
   // 跳躍台とドラム缶
-  c.fillStyle = '#9fd8c4';
+  c.fillStyle = '#8ff0d0';
   for (const p of M.pads) { const q = 4.5 * s; c.beginPath(); c.moveTo(p.x * k, p.y * k - q); c.lineTo(p.x * k + q, p.y * k); c.lineTo(p.x * k, p.y * k + q); c.lineTo(p.x * k - q, p.y * k); c.fill(); }
   c.fillStyle = '#b8503c';
   for (const d of M.drums) if (d.alive) c.fillRect(d.x * k - 1.5 * s, d.y * k - 1.5 * s, 3 * s, 3 * s);
@@ -566,16 +732,16 @@ function drawRadar() {
   for (const sm of S.smoke) { const r = smokeR(sm); if (r <= 0) continue; c.fillStyle = 'rgba(160,160,150,.28)'; c.beginPath(); c.arc(sm.x * k, sm.y * k, r * k, 0, 6.28); c.fill(); }
   // 味方の仕掛け
   for (const t of S.traps) if (S.omni || t.team === V) { const q = 5 * s; c.strokeStyle = TEAMS[t.team].col; c.lineWidth = 2 * s; c.strokeRect(t.x * k - q, t.y * k - q, q * 2, q * 2); }
-  c.strokeStyle = 'rgba(170,190,184,.22)'; c.lineWidth = 1 * s;
+  c.strokeStyle = 'rgba(110,215,195,.24)'; c.lineWidth = 1 * s;
   c.beginPath(); for (let i = 1; i < 6; i++) { c.moveTo(i * GS * k, 0); c.lineTo(i * GS * k, W); c.moveTo(0, i * GS * k); c.lineTo(W, i * GS * k); } c.stroke();
-  c.fillStyle = 'rgba(190,205,200,.5)'; c.font = `700 ${14 * s}px sans-serif`; c.textAlign = 'left'; c.textBaseline = 'top';
+  c.fillStyle = 'rgba(150,230,212,.6)'; c.font = `700 ${14 * s}px sans-serif`; c.textAlign = 'left'; c.textBaseline = 'top';
   for (let i = 0; i < 6; i++) { c.fillText('ABCDEF'[i], i * GS * k + 4 * s, 3 * s); c.fillText(String(i + 1), 3 * s, i * GS * k + 18 * s); }
   // 交戦の場所
   for (const h of S.hot) { if (S.t - h.t > 20) continue; c.strokeStyle = `rgba(222,160,70,${1 - (S.t - h.t) / 20})`; c.lineWidth = 2 * s; c.beginPath(); c.arc(h.x * k, h.y * k, (12 + (S.t * 10 % 10)) * s, 0, 6.28); c.stroke(); }
   // レーダーの届く範囲
-  if (!S.omni) for (const u of S.units) if (u.alive && u.team === V) { c.fillStyle = 'rgba(150,175,170,.06)'; c.beginPath(); c.arc(u.x * k, u.y * k, C.RADAR * k, 0, 6.28); c.fill(); }
+  if (!S.omni) for (const u of S.units) if (u.alive && u.team === V) { c.fillStyle = 'rgba(90,220,190,.05)'; c.strokeStyle = 'rgba(110,230,200,.22)'; c.lineWidth = 1 * s; c.beginPath(); c.arc(u.x * k, u.y * k, C.RADAR * k, 0, 6.28); c.fill(); c.stroke(); }
   // いま画面に映っている範囲
-  c.fillStyle = 'rgba(220,226,222,.08)'; c.strokeStyle = 'rgba(220,226,222,.45)'; c.lineWidth = 1.2 * s;
+  c.fillStyle = 'rgba(200,250,238,.09)'; c.strokeStyle = 'rgba(200,250,238,.5)'; c.lineWidth = 1.2 * s;
   c.beginPath(); c.moveTo(R.cam.x * k, R.cam.y * k); c.arc(R.cam.x * k, R.cam.y * k, 60 * k, R.yaw - 0.55, R.yaw + 0.55); c.closePath(); c.fill(); c.stroke();
   c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const u of S.units) {
@@ -591,6 +757,7 @@ function drawRadar() {
         c.beginPath(); c.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); c.lineTo(ex, ey); c.stroke();
         c.beginPath(); c.moveTo(ex + Math.cos(a) * 6 * s, ey + Math.sin(a) * 6 * s); c.lineTo(ex + Math.cos(a + 2.3) * 6 * s, ey + Math.sin(a + 2.3) * 6 * s); c.lineTo(ex + Math.cos(a - 2.3) * 6 * s, ey + Math.sin(a - 2.3) * 6 * s); c.closePath(); c.fill();
       }
+      c.save(); c.shadowColor = col; c.shadowBlur = 12 * s; c.fillStyle = col; c.beginPath(); c.arc(x, y, r * 0.98, 0, 6.283); c.fill(); c.restore();   // こまのまわりの光
       drawFace(c, u, x, y, r, s);
       if (u.has('gaitou') && (S.omni || u.team === V)) { c.strokeStyle = 'rgba(220,226,222,.6)'; c.setLineDash([3 * s, 3 * s]); c.lineWidth = 1.2 * s; c.beginPath(); c.arc(x, y, r + 4 * s, 0, 6.28); c.stroke(); c.setLineDash([]); }
     } else if (TV.radar.has(u)) {
@@ -600,7 +767,9 @@ function drawRadar() {
       if (inf && S.t - inf.t < 15) { const d = 5 * s; c.strokeStyle = col; c.globalAlpha = 1 - (S.t - inf.t) / 15; c.lineWidth = 2 * s; const ix = inf.x * k, iy = inf.y * k; c.beginPath(); c.moveTo(ix - d, iy - d); c.lineTo(ix + d, iy + d); c.moveTo(ix + d, iy - d); c.lineTo(ix - d, iy + d); c.stroke(); c.globalAlpha = 1; }
     }
   }
-  $('#radarCap').innerHTML = S.omni ? '<b>作戦図</b>全体 ・ こま＝役割の1文字' : `<b>作戦図</b>レーダー ${C.RADAR}m ・ ◆反応 ・ ×最後に見た位置`;
+  // モニターの走査線
+  c.fillStyle = 'rgba(120,220,200,.035)'; for (let y = 0; y < W; y += 4 * s) c.fillRect(0, y, W, 1.2 * s);
+  $('#radarCap').innerHTML = '<b>作戦図</b>';
 }
 
 // ===== 結果 =====

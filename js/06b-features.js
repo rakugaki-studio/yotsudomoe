@@ -133,7 +133,7 @@ function buildPads(W) {
   const base = new THREE.CylinderGeometry(1.35, 1.5, 0.16, 6), ring = new THREE.RingGeometry(0.95, 1.18, 6);
   const arrow = new THREE.Shape(); arrow.moveTo(0.55, 0); arrow.lineTo(-0.15, 0.45); arrow.lineTo(-0.15, 0.2); arrow.lineTo(-0.5, 0.2); arrow.lineTo(-0.5, -0.2); arrow.lineTo(-0.15, -0.2); arrow.lineTo(-0.15, -0.45); arrow.lineTo(0.55, 0);
   const ag = new THREE.ShapeGeometry(arrow);
-  const lc = new THREE.Color('#bfeedd');
+  const lc = new THREE.Color(FXC.mint).lerp(new THREE.Color('#ffffff'), 0.3);   // 障壁・跳板と同じ緑青の光
   for (const p of M.pads) {
     const g = new THREE.Group(); g.position.set(p.x, 0, p.y);
     const b = new THREE.Mesh(base, toon('#3c4248')); b.position.y = 0.08; b.receiveShadow = true; g.add(b);

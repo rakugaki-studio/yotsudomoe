@@ -71,8 +71,13 @@ function legMob(u) {
   if (legs && u.has('hari')) legs = Math.max(0, legs - 0.6);
   return legs <= 0 ? 1 : legs <= 1 ? 1 - 0.45 * legs : 0.55 - 0.3 * (legs - 1);
 }
-// 重りと脚で、跳ぶ力がどれだけ残るか
-const jumpMob = u => (0.45 + 0.55 * legMob(u)) * Math.max(0.3, 1 - C.LEAD_JUMP * u.weights);
+// 手に持っているギアの重さの合計（起動していないギアは数えない。腕がなくて使えない手のギアも持っていない）
+const NOWT = typeof location !== 'undefined' && /[?&]nowt=1/.test(location.search);   // 比べる用：?nowt=1 で重さを数えない
+const heldWt = u => NOWT ? (u.has('kikan') ? 13 : 0) : ['m', 's'].reduce((a, sd) => { const g = u.gear(sd); return a + (g && u.canUse(sd, g) ? gearWt(g) : 0); }, 0);
+// 重さで動きがどれだけ残るか（k：C.WT_SPD / WT_JUMP / WT_DASH）
+const wtMob = (u, k) => Math.max(C.WT_MIN, 1 - (k ?? C.WT_SPD) * Math.max(0, heldWt(u) - C.WT_FREE));
+// 重りと脚とギアの重さで、跳ぶ力がどれだけ残るか
+const jumpMob = u => (0.45 + 0.55 * legMob(u)) * Math.max(0.3, 1 - C.LEAD_JUMP * u.weights) * wtMob(u, C.WT_JUMP);
 // 刃・盾剣で受ける（障壁がないとき）。盾剣の盾モード：前を広く強く守る（振っていても）。
 // 刃（太刀・変形刃・盾剣の剣モード）：振っていない間だけ、前のせまい角度を刃で受ける（GEARS[g].guard）。kind 'tate' / 'blade'
 function guardInfo(u) {
@@ -126,7 +131,7 @@ function speedOf(u) {
   s *= Math.pow(C.LEAD_SLOW, u.weights);
   if (u.slowT > 0) s *= C.SNARE_SLOW;
   if (u.has('toumei')) s *= 0.85;
-  if (u.has('kikan')) s *= 0.78;
+  s *= wtMob(u);   // 持っているギアの重さ（機関砲は重いので遅い）
   if (tkTate(u)) s *= GEARS.tateken.tate.slow;
   const si = shieldInfo(u); if (si && si.full) s *= 0.5;
   return s;
@@ -134,5 +139,5 @@ function speedOf(u) {
 function calcLeak(u) {
   let l = 0;
   for (const p of PARTS) { const q = u.parts[p]; l += q.lost ? 0.55 : Math.min(0.3, q.wound * 0.009); }
-  return l;
+  return l * LEAK_K;
 }

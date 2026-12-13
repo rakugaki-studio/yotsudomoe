@@ -36,7 +36,8 @@ const NAMES = ['ハルト','ミオ','ソウ','ナギ','リツ','アオイ','カ�
 // 戦闘体の部位。胴と頭は致命傷で即離脱、手足は失うと漏出が続く。
 const PARTS = ['head', 'torso', 'larm', 'rarm', 'lleg', 'rleg'];
 const PART_JP = { head: '頭', torso: '胴', larm: '左腕', rarm: '右腕', lleg: '左脚', rleg: '右脚' };
-const PART_HP = { head: 16, torso: 48, larm: 22, rarm: 22, lleg: 26, rleg: 26 };
+const PART_HP = { head: 16, torso: 48, larm: 30, rarm: 30, lleg: 35, rleg: 35 };   // 手足は 22/26 から上げた（こわれにくく）
+const LEAK_K = 0.5;   // 漏出の速さの倍率（失った部位 0.55/秒・傷 1あたり 0.009/秒・上限0.3 にかける。前は 1）
 // 当たる部位の重み
 const HITW = {
   ranged: { head: .07, torso: .43, larm: .13, rarm: .13, lleg: .12, rleg: .12 },
@@ -94,7 +95,7 @@ const GEARS = {
   sandan:  { nm: '散弾銃', cat: '銃', type: 'gun', n: 8, dmg: 4.6, spd: 85, rng: 24, spr: 0.09, cd: 0.8, cost: 0.55, smul: 1.3,
              d: '大きめの弾をまとめて撃ち出す。近いほど強い。' },
   kikan:   { nm: '機関砲', cat: '銃', type: 'gun', dmg: 3.5, spd: 95, rng: 55, spr: 0.03, cd: 0.075, cost: 0.08, smul: 1.1, heavy: true,
-             d: '強い弾を速く連射する。重いので、起動中は足が遅くなる。' },
+             d: '強い弾を速く連射する。とても重いので、起動中は足が遅く、低くしか跳べない。' },
   tekidan: { nm: '擲弾銃', cat: '銃', type: 'gun', sub: 'lob', dmg: 9, spd: 40, rng: 62, spr: 0.03, cd: 1.5, cost: 1.4, smul: 1.0, rad: 6, bld: 22,
              d: '山なりに弾を飛ばし、壁ごしの場所で爆ぜさせる。煙が少し残る。' },
   // ---- 補助のなかま ----
@@ -122,6 +123,15 @@ const GEAR_PT = { tachi: 3, hari: 2, tateken: 3, choku: 2, sakuretsu: 3, kyoku: 
   chou: 3, juu2: 4, soku: 2, shield: 1, ryuheki: 2, gaitou: 2, tobiita: 1, toumei: 4, ito: 1, omori: 2, shunii: 3, hyoushiki: 1, shikake: 2 };
 for (const k in GEAR_PT) GEARS[k].pt = GEAR_PT[k];
 const gearPt = g => g ? GEARS[g].pt || 0 : 0;
+// ギアの重さ（kg）。手に持っている（起動している）ギアだけを数え、合計が WT_FREE をこえた分だけ
+// 足の速さ ×(1−WT_SPD×こえた分)・跳ぶ力 ×(1−WT_JUMP×…)・ステップの距離 ×(1−WT_DASH×…) が下がる（下限 WT_MIN）
+const GEAR_WT = { tachi: 4, hari: 1, tateken: 7, choku: 1, sakuretsu: 1.5, kyoku: 1, tsuibi: 1, juu: 4, kenjuu: 1.5, sandan: 4.5, kikan: 12, tekidan: 6,
+  chou: 6, juu2: 10, soku: 4, shield: 0.5, ryuheki: 1, gaitou: 1.5, tobiita: 0.5, toumei: 0.5, ito: 1, omori: 0.5, shunii: 0.5, hyoushiki: 0.5, shikake: 1.5 };
+for (const k in GEAR_WT) GEARS[k].wt = GEAR_WT[k];
+C.CURVE_JL = 1.1; C.CURVE_JZ = 0.6;   // 曲射弾のばらけ（軌道から横・上下に最大何m。先頭の1発は軌道どおり）
+C.WT_FREE = 4.5; C.WT_SPD = 0.028; C.WT_JUMP = 0.015; C.WT_DASH = 0.025; C.WT_MIN = 0.6;   // 機関砲＋障壁（12.5kg）で足×0.78
+const gearWt = g => g ? GEARS[g].wt || 0 : 0;
+const fmtKg = w => (Math.round(w * 10) / 10) + 'kg';
 const loadCost = L => [...L.m, ...L.s].reduce((a, g) => a + gearPt(g), 0);
 // 全員が持つ基本装備（コストなし・外せない）
 const BASIC_GEAR = [

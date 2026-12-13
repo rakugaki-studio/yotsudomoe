@@ -3,9 +3,9 @@
 // 効果音は場所つき：聞き手（カメラが追う隊員）からの距離で小さく、左右に振り、遠いほど・壁の向こうほどこもる。
 // 環境音（風・雨・虫・施設の空調）と、試合の盛り上がりで変わる BGM。設定は「音」の欄（全体・効果音・BGM・環境音）。
 const SND_KEY = 'yotsudomoe_snd';
-const SND = { ctx: null, vol: { all: 0.8, sfx: 1, bgm: 0.45, amb: 0.6 }, mute: false, hold: false, voices: 0, last: {}, mode: '', steps: new Map(), whiz: new WeakSet() };
-try { const o = JSON.parse(localStorage.getItem(SND_KEY) || '{}'); Object.assign(SND.vol, o.vol || {}); SND.mute = !!o.mute; } catch (e) {}
-function sndSave() { try { localStorage.setItem(SND_KEY, JSON.stringify({ vol: SND.vol, mute: SND.mute })); } catch (e) {} }
+const SND = { ctx: null, vol: { all: 0.8, sfx: 1, bgm: 0.45, amb: 0.6 }, mute: false, voiceOn: true, hold: false, voices: 0, last: {}, mode: '', steps: new Map(), whiz: new WeakSet() };
+try { const o = JSON.parse(localStorage.getItem(SND_KEY) || '{}'); Object.assign(SND.vol, o.vol || {}); SND.mute = !!o.mute; if (o.voice === false) SND.voiceOn = false; } catch (e) {}
+function sndSave() { try { localStorage.setItem(SND_KEY, JSON.stringify({ vol: SND.vol, mute: SND.mute, voice: SND.voiceOn })); } catch (e) {} }
 
 // ---- 音の部品（out の context で作るので、確認用の OfflineAudioContext でも同じ音になる）----
 const sRnd = (a, b) => a + Math.random() * (b - a);
@@ -44,53 +44,62 @@ function nz(o, t, dur, peak, ft, f0, f1, q = 1, a = 0.003) {
 
 // ---- 効果音の一覧。戻り値はだいたいの長さ（秒）----
 const SFX = {
-  // 弾をつくるギア：立方体がほどけて飛び出す。ガラスのきらめき＋空気を押し出す音
+  // 弾をつくるギア：立方体がほどけて飛び出す。空気を押し出す太い音＋ガラスのきらめき
   shoot(o, t, p) {
     const curve = p.sub === 'curve', home = p.sub === 'homing', big = p.gid === 'sakuretsu';
-    nz(o, t, 0.16, 0.6, 'bandpass', 2400, curve ? 1400 : 6200, 1.3);
-    tone(o, 'triangle', big ? 300 : 460, big ? 110 : 170, t, 0.1, 0.32);
-    for (let i = 0; i < 3; i++) tone(o, 'sine', 1650 + i * 560 + sRnd(-90, 90), curve ? 1100 + i * 300 : 2500 + i * 520, t + i * 0.028, 0.13, 0.09);
+    nz(o, t, 0.2, 0.75, 'bandpass', 900, curve ? 2600 : 5200, 1.1, 0.012);        // 押し出す風
+    nz(o, t, 0.07, 0.45, 'lowpass', 1800, 400, 0.7);                              // 胴の厚み
+    tone(o, 'sine', big ? 170 : 230, big ? 55 : 75, t, 0.14, 0.5);                // 低いドン
+    tone(o, 'triangle', big ? 300 : 460, big ? 110 : 170, t, 0.1, 0.24);
+    for (let i = 0; i < 3; i++) tone(o, 'sine', 1650 + i * 560 + sRnd(-90, 90), curve ? 1100 + i * 300 : 2500 + i * 520, t + i * 0.028, 0.16, 0.08);
     if (home) tone(o, 'sine', 900, 1500, t + 0.05, 0.22, 0.05);
     if (p.lead) tone(o, 'sine', 160, 120, t, 0.18, 0.2);
-    return 0.35;
+    return 0.4;
   },
-  // 銃：エネルギーの弾。乾いた破裂＋短く落ちる音
+  // 銃：エネルギーの弾。はじける破裂（広い帯の雑音）＋胸にくる低い音＋電気の短い音＋短い残り
   gun(o, t, p) {
     const g = p.gid;
     if (g === 'sandan') {
-      nz(o, t, 0.22, 0.7, 'lowpass', 3200, 500, 0.7);
-      nz(o, t, 0.06, 0.4, 'highpass', 2500, 2500);
-      tone(o, 'sine', 140, 45, t, 0.2, 0.55);
-      return 0.35;
+      nz(o, t, 0.26, 0.85, 'lowpass', 4200, 450, 0.7);
+      nz(o, t, 0.06, 0.45, 'highpass', 2500, 2500);
+      tone(o, 'sine', 130, 40, t, 0.24, 0.7);
+      nz(o, t + 0.04, 0.5, 0.16, 'lowpass', 1200, 250, 0.6, 0.02);
+      return 0.6;
     }
-    const hi = g === 'kenjuu' ? 1400 : g === 'kikan' ? 620 : 950;
-    nz(o, t, g === 'kikan' ? 0.05 : 0.045, 0.5, 'highpass', 1900, 1900);
-    tone(o, 'square', hi, hi * 0.13, t, g === 'kikan' ? 0.06 : 0.07, 0.16);
-    tone(o, 'sine', g === 'kikan' ? 130 : 180, 50, t, 0.1, g === 'kikan' ? 0.36 : 0.38);
-    return 0.2;
+    const kk = g === 'kikan', hi = g === 'kenjuu' ? 1500 : kk ? 640 : 980;
+    nz(o, t, kk ? 0.05 : 0.06, 0.62, 'lowpass', 7000, 900, 0.6);                   // はじける音の厚み
+    nz(o, t, 0.03, 0.4, 'highpass', 2600, 2600);
+    tone(o, 'square', hi, hi * 0.12, t, kk ? 0.05 : 0.065, 0.13);                  // 電気の音
+    tone(o, 'sine', kk ? 120 : 165, 42, t, kk ? 0.09 : 0.12, kk ? 0.5 : 0.55);       // 胸にくる低い音
+    if (!kk || Math.random() < 0.35) nz(o, t + 0.03, 0.22, 0.12, 'lowpass', 1400, 260, 0.6, 0.01);   // 街に返る短い残り
+    return 0.35;
   },
-  // 長銃：鋭い破裂と、街に長く響く余韻
+  // 長銃：鋭い破裂・太い衝撃・街に長く響く余韻
   snipe(o, t) {
-    nz(o, t, 0.05, 0.6, 'highpass', 2600, 2600);
-    tone(o, 'sine', 2300, 280, t, 0.09, 0.18);
-    tone(o, 'sine', 95, 38, t, 0.38, 0.45);
-    nz(o, t + 0.02, 0.9, 0.22, 'lowpass', 1100, 300, 0.6, 0.02);
-    return 1.1;
+    nz(o, t, 0.05, 0.7, 'highpass', 2600, 2600);
+    nz(o, t, 0.25, 0.75, 'lowpass', 5000, 260, 0.6);
+    tone(o, 'sine', 2300, 280, t, 0.09, 0.16);
+    tone(o, 'sine', 92, 30, t, 0.6, 0.7);
+    nz(o, t + 0.03, 1.5, 0.26, 'lowpass', 1100, 220, 0.6, 0.03);
+    return 1.7;
   },
-  // 重銃：腹にひびく低い音
+  // 重銃：腹にひびく低い音と、長い地鳴りの余韻
   heavy(o, t) {
-    nz(o, t, 0.06, 0.9, 'highpass', 1800, 1800);
-    tone(o, 'sine', 75, 28, t, 0.85, 0.48);
-    tone(o, 'sawtooth', 160, 50, t, 0.25, 0.14);
-    nz(o, t, 1.3, 0.35, 'lowpass', 900, 160, 0.5, 0.01);
-    return 1.5;
+    nz(o, t, 0.06, 0.95, 'highpass', 1800, 1800);
+    nz(o, t, 0.35, 0.8, 'lowpass', 4200, 180, 0.6);
+    tone(o, 'sine', 72, 24, t, 1.1, 0.75);
+    tone(o, 'sawtooth', 160, 45, t, 0.3, 0.16);
+    nz(o, t + 0.05, 1.8, 0.36, 'lowpass', 900, 140, 0.5, 0.03);
+    return 2.0;
   },
-  // 速銃：光線。高くて細い
+  // 速銃：光線。高くて細い音に、うすい胴
   laser(o, t) {
     nz(o, t, 0.035, 0.55, 'highpass', 3200, 3200);
     tone(o, 'sawtooth', 3200, 520, t, 0.11, 0.12);
     tone(o, 'sine', 1600, 300, t, 0.14, 0.2);
-    return 0.25;
+    tone(o, 'sine', 140, 50, t, 0.12, 0.3);
+    nz(o, t + 0.02, 0.4, 0.1, 'bandpass', 2400, 900, 0.8, 0.01);
+    return 0.5;
   },
   // 擲弾銃：ポンと打ち出す
   lob(o, t) {
@@ -98,35 +107,51 @@ const SFX = {
     nz(o, t, 0.12, 0.35, 'lowpass', 700, 300);
     return 0.25;
   },
-  // 刃をふる：空気を切る音＋刃のかすかな鳴り
+  // 刃をふる：一気に上がる風切り＋「シャン」と高く鳴る刃（倍音を少しずつずらす）
   slash(o, t, p) {
     const g = p.gid, fast = g === 'hari', heavy = g === 'tateken';
-    nz(o, t, fast ? 0.12 : 0.2, 1.1, 'bandpass', fast ? 1300 : heavy ? 500 : 750, fast ? 5200 : heavy ? 2400 : 3600, 1.6, 0.02);
-    tone(o, 'sine', fast ? 3600 : 3000, null, t + 0.03, 0.22, 0.09);
-    tone(o, 'sine', fast ? 5400 : 4500, null, t + 0.03, 0.16, 0.05);
+    nz(o, t, fast ? 0.13 : 0.2, 1.15, 'bandpass', fast ? 1100 : heavy ? 450 : 650, fast ? 6500 : heavy ? 3000 : 5200, 1.4, 0.03);
+    nz(o, t + 0.02, 0.28, 0.16, 'highpass', 7000, 9000, 0.7, 0.02);                 // 光のきらめき
+    const k = sRnd(0.97, 1.03);
+    for (const [f, a, d] of [[3150, 0.07, 0.32], [4720, 0.05, 0.26], [6260, 0.035, 0.22], [8090, 0.02, 0.18]]) tone(o, 'sine', f * k, f * k * 1.004, t + 0.035, d, a);
     if (heavy) tone(o, 'sine', 150, 70, t + 0.05, 0.12, 0.25);
-    return 0.35;
+    return 0.45;
   },
-  // 伸刃：大きく伸びて薙ぐ
+  // 伸刃：大きく伸びて薙ぐ。太い風切りと長い光の鳴り
   bigslash(o, t) {
-    nz(o, t, 0.42, 1.2, 'bandpass', 380, 6000, 1.8, 0.05);
-    tone(o, 'sine', 2400, 2600, t + 0.05, 0.6, 0.1);
-    tone(o, 'sine', 3600, 3900, t + 0.05, 0.5, 0.06);
-    return 0.8;
+    nz(o, t, 0.46, 1.25, 'bandpass', 320, 6800, 1.6, 0.06);
+    nz(o, t + 0.05, 0.6, 0.18, 'highpass', 6500, 9500, 0.7, 0.04);
+    tone(o, 'sine', 2400, 2600, t + 0.05, 0.7, 0.1);
+    tone(o, 'sine', 3600, 3900, t + 0.05, 0.6, 0.06);
+    tone(o, 'sine', 110, 55, t + 0.08, 0.3, 0.35);
+    return 0.9;
   },
-  // 体に当たる：ザシュッ＋戦闘体からエーテルが散るきらめき
-  hit(o, t) {
-    nz(o, t, 0.09, 0.65, 'bandpass', 1800, 900, 0.8);
-    nz(o, t + 0.01, 0.16, 0.16, 'highpass', 5500, 5500);
-    tone(o, 'sine', 160, 60, t, 0.1, 0.45);
-    return 0.3;
-  },
-  // 障壁で止める：ガラスのような高い響き（倍音をずらして金属っぽく）
-  shhit(o, t) {
-    const k = sRnd(0.94, 1.06);
-    for (const [f, a] of [[1480, 0.17], [2210, 0.13], [3330, 0.09], [4710, 0.05]]) tone(o, 'sine', f * k, f * k * 0.995, t, 0.4, a);
-    nz(o, t, 0.04, 0.3, 'highpass', 6000, 6000);
+  // 体に当たる：ドスッという衝撃＋ザシュッ＋戦闘体からエーテルが散る、シュワッという音
+  hit(o, t, p) {
+    tone(o, 'sine', 125, 45, t, 0.13, 0.62);
+    nz(o, t, 0.06, 0.55, 'lowpass', 2600, 600, 0.7);
+    nz(o, t, 0.1, 0.5, 'bandpass', 1900, 900, 0.8);
+    nz(o, t + 0.02, 0.4, 0.13, 'highpass', 6000, 8500, 0.7, 0.03);                   // もやが漏れる音
     return 0.5;
+  },
+  // 障壁で止める：ガラスのような高い響き（倍音をずらす）と、受けとめる重い音
+  shhit(o, t, p) {
+    if (p && (p.blade || p.parry)) return SFX.clang(o, t, p);
+    const k = sRnd(0.94, 1.06);
+    for (const [f, a] of [[1480, 0.16], [2210, 0.12], [3330, 0.085], [4710, 0.05]]) tone(o, 'sine', f * k, f * k * 0.995, t, 0.45, a);
+    nz(o, t, 0.04, 0.3, 'highpass', 6000, 6000);
+    tone(o, 'sine', 150, 60, t, 0.12, 0.42);
+    nz(o, t, 0.08, 0.3, 'bandpass', 2400, 1200, 0.9);
+    return 0.6;
+  },
+  // 刃で受ける・はじく：金属が打ち合う「キィン」。ずれた倍音が1秒ほど鳴りつづける
+  clang(o, t, p) {
+    const f = sRnd(380, 450), big = p && p.parry;
+    nz(o, t, 0.03, 0.7, 'highpass', 3000, 3000);
+    nz(o, t, 0.07, 0.45, 'bandpass', 2600, 1400, 1);
+    for (const [r, a, d] of [[1, 0.2, 0.9], [2.32, 0.13, 0.8], [4.25, 0.09, 0.6], [6.63, 0.055, 0.45], [9.38, 0.03, 0.3]]) tone(o, 'sine', f * r, f * r * 0.998, t, d * (big ? 1.25 : 1), a * (big ? 1.2 : 1), 0.002);
+    tone(o, 'sine', 140, 60, t, 0.1, 0.35);
+    return big ? 1.3 : 1.0;
   },
   // 障壁が割れる
   shbreak(o, t) {
@@ -142,14 +167,18 @@ const SFX = {
     nz(o, t + 0.08, 1.2, 0.12, 'highpass', 4500, 6500, 1, 0.12);
     return 1.4;
   },
-  // 緊急離脱：音が高く吸い上げられて、ドンと飛ぶ
+  // 緊急離脱：体が光へしぼむ吸いこみ（0.2秒）→ ドンと打ち上がる → 光の筋が高く遠ざかる
   bail(o, t) {
-    nz(o, t, 0.95, 0.45, 'bandpass', 260, 6000, 2.2, 0.6);
-    tone(o, 'sine', 180, 1400, t, 0.95, 0.2, 0.5);
-    tone(o, 'triangle', 360, 2800, t, 0.9, 0.08, 0.5);
-    tone(o, 'sine', 130, 38, t + 0.9, 0.45, 0.75);
-    nz(o, t + 0.9, 0.6, 0.45, 'lowpass', 1400, 200, 0.6);
-    return 1.7;
+    nz(o, t, 0.02, 0.5, 'bandpass', 300, 4200, 1.6, 0.2);                           // 吸いこみ（だんだん大きく）
+    tone(o, 'sine', 220, 900, t, 0.02, 0.18, 0.2);
+    const t1 = t + 0.21;
+    tone(o, 'sine', 115, 32, t1, 0.55, 0.85);                                        // 打ち上げの衝撃
+    nz(o, t1, 0.45, 0.6, 'lowpass', 4500, 200, 0.6);
+    nz(o, t1, 0.05, 0.4, 'highpass', 3000, 3000);
+    tone(o, 'sine', 420, 2600, t1 + 0.02, 0.9, 0.16, 0.03);                          // 遠ざかる光の筋
+    tone(o, 'triangle', 840, 5200, t1 + 0.02, 0.85, 0.05, 0.03);
+    nz(o, t1 + 0.02, 1.1, 0.22, 'bandpass', 1500, 7000, 2, 0.05);
+    return 1.9;
   },
   teleOut(o, t) { tone(o, 'sine', 480, 2700, t, 0.12, 0.32); nz(o, t, 0.1, 0.25, 'highpass', 3000, 7000); return 0.25; },
   teleIn(o, t) { tone(o, 'sine', 2700, 480, t, 0.15, 0.28); tone(o, 'sine', 120, 50, t + 0.08, 0.15, 0.35); return 0.3; },
@@ -172,14 +201,16 @@ const SFX = {
   jump(o, t) { nz(o, t, 0.05, 0.45, 'lowpass', 800, 500); nz(o, t + 0.02, 0.14, 0.35, 'bandpass', 500, 1500, 1.2, 0.02); return 0.2; },
   land(o, t) { tone(o, 'sine', 110, 45, t, 0.15, 0.55); nz(o, t, 0.12, 0.38, 'lowpass', 650, 300); return 0.25; },
   // 弾が壁や地面に当たる
-  spark(o, t) { nz(o, t, 0.04, 0.3, 'highpass', 3600, 3600); tone(o, 'sine', 2400 * sRnd(0.85, 1.15), 1700, t, 0.05, 0.07); return 0.1; },
-  // 爆発：低い衝撃＋はじける音
+  spark(o, t) { nz(o, t, 0.05, 0.36, 'highpass', 3600, 3600); nz(o, t, 0.06, 0.25, 'lowpass', 2200, 600, 0.7); tone(o, 'sine', 2400 * sRnd(0.85, 1.15), 1700, t, 0.05, 0.07); return 0.15; },
+  // 爆発：腹にくる低い衝撃＋広い帯の破裂＋はじける音＋長く転がる余韻
   blast(o, t, p) {
     const k = Math.min(1.4, (p.r || 5) / 5);
-    tone(o, 'sine', 72, 28, t, 0.8 * k, 0.7);
-    nz(o, t, 0.95 * k, 0.65, 'lowpass', 2600, 150, 0.6, 0.004);
-    for (let i = 0; i < 6; i++) nz(o, t + sRnd(0.03, 0.45), 0.03, 0.14, 'highpass', 2500, 2500);
-    return 1.3 * k;
+    tone(o, 'sine', 64, 24, t, 1.1 * k, 0.85);
+    nz(o, t, 0.25, 0.7, 'lowpass', 6000, 900, 0.6, 0.003);
+    nz(o, t, 1.4 * k, 0.6, 'lowpass', 2600, 120, 0.6, 0.004);
+    for (let i = 0; i < 8; i++) nz(o, t + sRnd(0.03, 0.6), 0.03, 0.14, 'highpass', 2500, 2500);
+    nz(o, t + 0.1, 2.0 * k, 0.2, 'lowpass', 500, 90, 0.5, 0.2);
+    return 2.2 * k;
   },
   // 建物がくずれる：長い地鳴り
   collapse(o, t) {
@@ -229,8 +260,8 @@ const SFX = {
 };
 // 同じ音を続けて鳴らす最短の間（秒）と、聞こえる距離（m）
 const SFX_GAP = { gun: 0.028, spark: 0.025, hit: 0.03, step: 0, shoot: 0.04, whiz: 0.08, shhit: 0.04 };
-const SFX_RANGE = { shoot: 150, gun: 180, snipe: 420, heavy: 520, laser: 260, lob: 150, blast: 420, collapse: 600, bail: 320, power: 500, wall: 140,
-  slash: 80, bigslash: 110, hit: 110, shhit: 110, shbreak: 130, limb: 140, spark: 60, step: 34, jump: 40, hop: 60, land: 50, pad: 80, whiz: 12, lead: 90 };
+const SFX_RANGE = { shoot: 150, gun: 200, snipe: 460, heavy: 560, laser: 260, lob: 150, blast: 460, collapse: 600, bail: 360, power: 500, wall: 140,
+  slash: 90, bigslash: 120, hit: 110, shhit: 120, clang: 130, shbreak: 130, limb: 140, spark: 60, step: 34, jump: 40, hop: 60, land: 50, pad: 80, whiz: 12, lead: 90 };
 
 // ---- 聞き手と、場所による聞こえ方 ----
 function sndMe() { return typeof R !== 'undefined' && R.follow && S ? R.follow : null; }
@@ -291,7 +322,8 @@ function sndFx(f) {
       return sndPlay(nm, f.x, f.y, z, { gid: f.gid, sub: D.sub, lead: f.lead });
     }
     case 'slash': return sndPlay(f.big ? 'bigslash' : 'slash', f.x, f.y, z, { gid: f.gid });
-    case 'hit': case 'shhit': case 'limb': case 'bail': case 'pad': case 'hop': case 'land': case 'lead': return sndPlay(f.k, f.x, f.y, z);
+    case 'shhit': return sndPlay('shhit', f.x, f.y, z, { blade: f.blade, parry: f.parry, gid: f.blade || f.parry ? 'm' : '' });   // 刃で受けたら金属の音
+    case 'hit': case 'limb': case 'bail': case 'pad': case 'hop': case 'land': case 'lead': return sndPlay(f.k, f.x, f.y, z);
     case 'tele': return sndPlay(f.arrive ? 'teleIn' : 'teleOut', f.x, f.y, z);
     case 'rise': return sndPlay(f.trap ? 'trap' : 'wall', f.x, f.y, 0.5);
     case 'wbreak': sndPlay('shbreak', f.x, f.y, 2); return sndPlay('land', f.x, f.y, 1);
@@ -334,6 +366,12 @@ const UI_SFX = {
   },
   // 中継の知らせ（離脱・停電）：2音のチャイム
   banner(o, t) { tone(o, 'triangle', 988, null, t, 0.28, 0.13); tone(o, 'triangle', 1319, null, t + 0.12, 0.45, 0.12); tone(o, 'sine', 1976, null, t + 0.12, 0.3, 0.03); },
+  // システムの知らせ：離脱は下がる3音、警告は2回くり返す低めの警報
+  sys(o, t, kind) {
+    const bp = o.context.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 0.8; bp.connect(o);
+    if (kind === 'warn') for (let i = 0; i < 2; i++) { tone(bp, 'square', 880, 660, t + i * 0.3, 0.16, 0.12); tone(bp, 'square', 660, null, t + i * 0.3 + 0.16, 0.1, 0.1); }
+    else { for (const [m, d] of [[83, 0], [79, 0.11], [74, 0.22]]) tone(bp, 'triangle', mtof(m), null, t + d, 0.14, 0.14); nz(bp, t, 0.06, 0.12, 'highpass', 3000, 3000); }
+  },
   time(o, t) { for (let i = 0; i < 2; i++) tone(o, 'sine', 880, null, t + i * 0.22, 0.14, 0.14); },
   time3(o, t) { for (let i = 0; i < 3; i++) tone(o, 'sine', 1046, null, t + i * 0.18, 0.12, 0.15); },
   // 試合開始：上がっていく音と和音
@@ -358,6 +396,17 @@ function sndUi(name, arg) {
 }
 function sndOp(kind) { if (kind !== 'end') sndUi('op', kind); }
 function sndMatchStart() { sndUi('start'); BGM.step = 0; BGM.next = 0; }
+// 機械の声：端末の読み上げで短く知らせる（ゲームの言葉だけ。音の設定の「声」で切れる）
+function sndSay(text) {
+  if (!SND.voiceOn || SND.mute || SND.hold || (S && S.sim) || !('speechSynthesis' in window)) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = 1.08; u.pitch = 0.8; u.volume = Math.min(1, SND.vol.all * 1.1);
+    const v = speechSynthesis.getVoices().find(x => /^ja/i.test(x.lang)); if (v) u.voice = v;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (e) {}
+}
+// システムの知らせ：警報の音のあとに声
+function sndAlert(kind, text) { sndUi('sys', kind); if (text) setTimeout(() => sndSay(text), kind === 'warn' ? 520 : 330); }
 
 // ---- 環境音：風・雨・夜の虫・施設の空調。場所と時間帯と天気で混ぜる ----
 function loopNoise(ctx, ft, f, q, out) {
@@ -430,7 +479,21 @@ function bassNote(o, t, f, dur, a, cut) {
   lp.connect(envG(o, t, 0.005, a, dur));
   const s = ctx.createOscillator(); s.type = 'sawtooth'; s.frequency.value = f; s.connect(lp); s.start(t); s.stop(t + dur + 0.05);
 }
-function kick(o, t, a) { tone(o, 'sine', 150, 42, t, 0.24, a, 0.002); }
+function kick(o, t, a) { tone(o, 'sine', 150, 42, t, 0.24, a, 0.002); nz(o, t, 0.02, a * 0.25, 'lowpass', 3000, 1200); }   // 頭のアタックを少し足して太く
+// 弦の刻み：のこぎり波を2本ずらして、短く切る
+function strNote(o, t, f, dur, a) {
+  const ctx = o.context, lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400; lp.Q.value = 0.7;
+  lp.connect(envG(o, t, 0.012, a, dur));
+  for (const d of [-8, 7]) { const s = ctx.createOscillator(); s.type = 'sawtooth'; s.frequency.value = f; s.detune.value = d; s.connect(lp); s.start(t); s.stop(t + dur + 0.06); }
+}
+// 金管のような和音の一撃：明るく開いて、すぐ閉じる
+function stab(o, t, notes, a) {
+  const ctx = o.context, lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2;
+  lp.frequency.setValueAtTime(600, t); lp.frequency.exponentialRampToValueAtTime(3200, t + 0.04); lp.frequency.exponentialRampToValueAtTime(700, t + 0.35);
+  lp.connect(envG(o, t, 0.02, a, 0.38));
+  for (const n of notes) for (const d of [-5, 5]) { const s = ctx.createOscillator(); s.type = 'sawtooth'; s.frequency.value = mtof(n); s.detune.value = d; s.connect(lp); s.start(t); s.stop(t + 0.5); }
+}
+function tom(o, t, f, a) { tone(o, 'sine', f, f * 0.5, t, 0.22, a, 0.002); nz(o, t, 0.05, a * 0.25, 'lowpass', 1500, 500); }
 function snare(o, t, a) { nz(o, t, 0.14, a, 'bandpass', 1900, 1500, 0.8); tone(o, 'triangle', 230, 170, t, 0.07, a * 0.6); }
 function hat(o, t, a) { nz(o, t, 0.03, a, 'highpass', 7500, 7500); }
 function bgmStep(t, s, mode, st) {
@@ -447,6 +510,10 @@ function bgmStep(t, s, mode, st) {
   if (k > 0.3 && (i === 4 || i === 12)) snare(o, t, 0.08 + 0.17 * k);
   if (i % 2 === 0 || k > 0.65) hat(o, t, (i % 4 === 2 ? 0.045 : 0.025) * (0.4 + k));
   if (k > 0.6 && i % 2 === 1) tone(o, 'square', mtof(ch[((i - 1) / 2) % 3] + 12), null, t, st * 0.9, 0.018 * k);
+  // 盛り上がると、弦の細かい刻み・金管の一撃・太鼓の連打がかさなる（緊迫した中継の音の厚み）
+  if (k > 0.45) strNote(o, t, mtof([ch[0], ch[1], ch[2], ch[1]][i % 4] + (i >= 8 ? 12 : 0)), st * 0.7, 0.016 * k);
+  if (k > 0.7 && (bar === 1 || bar === 3) && (i === 0 || i === 6 || i === 10)) stab(o, t, ch.map(n => n), 0.035 * k);
+  if (k > 0.75 && bar === 3 && i >= 12) tom(o, t, [190, 160, 135, 110][i - 12], 0.3 * k);
   if (BGM.late && i % 4 === 0) tone(o, 'sine', i % 8 ? 1500 : 2000, null, t, 0.03, 0.04);   // 残りわずか：時計の音
 }
 function bgmTick() {
@@ -530,6 +597,7 @@ function sndUnlock() {
       setInterval(bgmTick, 60);
     }
     if (SND.ctx.state === 'suspended') SND.ctx.resume();
+    if (!SND.sayOk && 'speechSynthesis' in window) { SND.sayOk = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }   // iPhone：声は最初のタップの中で一度（無音で）鳴らしておかないと、あとで出ない
   } catch (e) { console.warn('sound', e); }
 }
 for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, sndUnlock, { passive: true });
@@ -541,12 +609,18 @@ document.addEventListener('click', e => { if (e.target.closest && e.target.close
 const SND_LABEL = { all: '全体', sfx: '効果音', bgm: 'BGM', amb: '環境音' };
 function sndPanel() {
   return `<div class="sndp"><button class="sndMute${SND.mute ? ' off' : ''}" type="button">${SND.mute ? '音：切' : '音：入'}</button>` +
+    `<button class="sndVoice${SND.voiceOn ? '' : ' off'}" type="button" title="離脱や残量わずかを、端末の声で知らせる">${SND.voiceOn ? '声：入' : '声：切'}</button>` +
     Object.keys(SND_LABEL).map(k => `<label><span>${SND_LABEL[k]}</span><input type="range" min="0" max="100" step="5" value="${Math.round(SND.vol[k] * 100)}" data-snd="${k}"></label>`).join('') + '</div>';
 }
 function sndBind(root) {
   if (!root) return;
   root.querySelectorAll('input[data-snd]').forEach(el => el.oninput = () => { SND.vol[el.dataset.snd] = el.value / 100; sndSave(); });
   root.querySelectorAll('.sndMute').forEach(b => b.onclick = () => { sndToggle(); root.querySelectorAll('.sndMute').forEach(x => { x.textContent = SND.mute ? '音：切' : '音：入'; x.classList.toggle('off', SND.mute); }); });
+  root.querySelectorAll('.sndVoice').forEach(b => b.onclick = () => {
+    SND.voiceOn = !SND.voiceOn; sndSave();
+    root.querySelectorAll('.sndVoice').forEach(x => { x.textContent = SND.voiceOn ? '声：入' : '声：切'; x.classList.toggle('off', !SND.voiceOn); });
+    if (SND.voiceOn) sndSay('声で知らせます');
+  });
 }
 function sndToggle() {
   SND.mute = !SND.mute; sndSave();
