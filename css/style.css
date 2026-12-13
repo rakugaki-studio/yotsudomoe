@@ -155,6 +155,10 @@ button { font: inherit; }
 #touchUi [data-t="route"].hide { display: none; }
 #touchUi [data-t="split"] { right: 102px; bottom: 314px; width: 54px; height: 54px; font-size: 12px; }
 #touchUi [data-t="jump"] { right: 14px; bottom: 328px; font-size: 12px; border-color: var(--acc); }
+#touchUi [data-t="stance"] { right: 14px; bottom: 402px; width: 54px; height: 54px; font-size: 12px; }
+#touchUi [data-t="gear"] { right: 174px; bottom: 386px; width: 54px; height: 54px; font-size: 12px; border-style: dashed; }
+#touchUi [data-t="pause"] { right: 142px; top: 64px; width: 42px; height: 42px; font-size: 11px; }
+body.touch #touchUi [data-t="bail"] { right: 4px; bottom: auto; top: 206px; width: 46px; height: 46px; font-size: 11px; }
 #tStick { position: absolute; left: 30px; bottom: 170px; width: 110px; height: 110px; border: 1px dashed rgba(228,231,226,.5); border-radius: 50%; }
 #tStick i { position: absolute; left: 35px; top: 35px; width: 40px; height: 40px; border-radius: 50%; background: rgba(228,231,226,.6); }
 body.touch #keys { display: none; }
@@ -168,7 +172,7 @@ body.touch .sc span { font-size: 19px; }
 body.touch .sc i u { width: 6px; }
 body.touch .sc.me b::after { content: none; }
 body.touch #radarBox { top: 64px; width: 132px; padding: 2px; }
-body.touch #radarBox.big { top: 50%; width: 92vw; }
+body.touch #radarBox.big { top: 50%; right: 50%; width: min(80vh, 92vw); padding: 3px; }
 body.touch #radarCap { display: none; }
 body.touch #status { bottom: auto; top: 64px; left: 4px; transform: scale(.72); transform-origin: left top; }
 body.touch #booth { top: 172px; left: 4px; width: calc(100% - 148px); }
@@ -184,54 +188,70 @@ body.touch #camCap { top: 100px; left: 4px; transform: none; }
 body.touch #banner b, body.touch #banner span { font-size: 15px; padding: 6px 8px; }
 body.touch #banner em { font-size: 14px; padding: 6px 8px; }
 @media (max-width: 760px) { #booth { width: 300px; } #booth p { font-size: 12px; } }
+/* スマホ：撃破・離脱の知らせは小さく、画面のまん中をさけて上の方に出す */
+body.touch #banner { top: 30%; }
+body.touch #banner i { width: 5px; }
+body.touch #banner b, body.touch #banner span, body.touch #banner em { font-size: 11px; padding: 3px 7px; letter-spacing: .1em; }
+body.touch #sysMsg { top: 38%; }
+body.touch #sysMsg small { font-size: 9px; margin-bottom: 2px; }
+body.touch #sysMsg b { font-size: 15px; padding: 3px 14px; letter-spacing: .2em; }
+body.touch #sysMsg span { font-size: 10px; margin-top: 3px; letter-spacing: .1em; }
+body.touch #stamp { left: 68%; top: 38%; font-size: 22px; border-width: 2px; padding: 0 8px; }   /* 照準の右へ（まん中をふさがない） */
+body.touch #stamp small { font-size: 9px; margin-top: 3px; }
+body.touch #toast { font-size: 11px; padding: 3px 9px; }
+body.touch #warnEdge { box-shadow: inset 0 0 40px 4px rgba(208,72,52,.5); }
+body.touch .lbl b { font-size: 9px; line-height: 13px; }
 /* スマホの横持ち：まん中をあける。上＝得点板、その下に実況1行。左上＝体とエーテル、その下にオペレーター2行。
    右上＝作戦図。右下＝ボタンをまとめる。下のまん中＝ギアの枠を小さく。左下＝スティック */
 @media (orientation: landscape) and (max-height: 520px) {
   body.touch #top { left: 50%; right: auto; transform: translateX(-50%); top: 2px; }
   body.touch #clock { min-width: 52px; padding: 1px 5px; }
-  body.touch #clock b { font-size: 16px; }
+  body.touch #clock b { font-size: 14px; }
   body.touch #clock span { font-size: 9px; }
-  body.touch .sc { padding: 2px 5px 3px 9px; }
-  body.touch .sc b { font-size: 9px; }
-  body.touch .sc span { font-size: 16px; }
-  body.touch .sc i u.f { width: 13px; height: 13px; }
-  body.touch #radarBox { top: 2px; right: 2px; width: 92px; padding: 1px; }
-  body.touch #radarBox.big { top: 50%; width: min(90vh, 60vw); }
-  body.touch #status { top: 2px; left: 2px; transform: scale(.56); padding: 4px 6px; }
-  body.touch #booth { top: 40px; left: 50%; transform: translateX(-50%); width: auto; max-width: 52vw; }
+  body.touch .sc { padding: 1px 4px 2px 8px; }
+  body.touch .sc b { font-size: 8px; }
+  body.touch .sc span { font-size: 14px; }
+  body.touch .sc i u.f { width: 11px; height: 11px; margin-top: 1px; }
+  body.touch #radarBox { top: 2px; right: 2px; width: 84px; padding: 1px; }
+  body.touch #radarBox.big { top: 50%; right: 50%; width: min(82vh, 70vw); }
+  body.touch #status { top: 2px; left: 2px; transform: scale(.48); padding: 4px 6px; }
+  body.touch #booth { top: 34px; left: 50%; transform: translateX(-50%); width: auto; max-width: 46vw; opacity: .85; }
   body.touch #booth h4 { display: none; }
-  body.touch #booth p { font-size: 10px; padding: 2px 6px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  body.touch #booth p { font-size: 9.5px; padding: 1px 6px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
   body.touch #booth p b { display: inline-block; margin-right: 5px; padding: 0 4px; font-size: 9px; }
-  body.touch #oplog { top: 88px; bottom: auto; left: 2px; right: auto; width: 34vw; max-width: 270px; }
-  body.touch #oplog p { font-size: 10px; padding: 2px 6px; line-height: 1.35; }
+  body.touch #oplog { top: 72px; bottom: auto; left: 2px; right: auto; width: 29vw; max-width: 240px; opacity: .9; }
+  body.touch #oplog p { font-size: 9.5px; padding: 1px 5px; line-height: 1.3; }
   body.touch #oplog p:nth-last-of-type(n+3) { display: none; }
-  body.touch #locCap { top: 160px; left: 4px; }
-  body.touch #locCap b { font-size: 16px; }
+  body.touch #locCap { top: 150px; left: 4px; }
+  body.touch #locCap b { font-size: 13px; } body.touch #locCap small, body.touch #locCap span { font-size: 9px; }
   body.touch #slots { bottom: 4px; gap: 2px; }
   body.touch .srow { gap: 2px; }
-  body.touch .srow .side { width: 40px; font-size: 10px; padding: 2px 4px; white-space: nowrap; }
+  body.touch .srow .side { width: 34px; font-size: 9px; padding: 1px 3px; white-space: nowrap; }
   body.touch .srow .side small { display: none; }
-  body.touch .sl { width: 56px; padding: 1px 3px 3px; }
+  body.touch .sl { width: 50px; padding: 0 3px 2px; }
   body.touch .sl i { font-size: 8px; }
-  body.touch .sl b { font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; }
+  body.touch .sl b { font-size: 9.5px; overflow: hidden; text-overflow: ellipsis; }
   body.touch .sl em { font-size: 8px; right: 3px; top: 1px; }
-  body.touch #tStick { left: 22px; bottom: 20px; width: 100px; height: 100px; }
-  body.touch #tStick i { left: 30px; top: 30px; }
-  body.touch #touchUi button { width: 50px; height: 50px; padding: 0; font-size: 10px; white-space: nowrap; letter-spacing: -.03em; }
-  body.touch #touchUi [data-t="fire"] { right: 16px; bottom: 16px; width: 74px; height: 74px; font-size: 13px; }
-  body.touch #touchUi [data-t="sub"] { right: 98px; bottom: 10px; width: 54px; height: 54px; }
-  body.touch #touchUi [data-t="optm"] { right: 94px; bottom: 72px; }
-  body.touch #touchUi [data-t="jump"] { right: 22px; bottom: 100px; width: 54px; height: 54px; }
-  body.touch #touchUi [data-t="step"] { right: 80px; bottom: 128px; }
-  body.touch #touchUi [data-t="zoom"] { right: 152px; bottom: 112px; width: 44px; height: 44px; }
-  body.touch #touchUi [data-t="bail"] { right: 150px; bottom: 62px; width: 44px; height: 44px; font-size: 10px; }
-  body.touch #touchUi [data-t="split"] { right: 136px; bottom: 162px; width: 42px; height: 42px; font-size: 10px; }
-  body.touch #touchUi [data-t="route"] { right: 26px; bottom: 162px; width: 42px; height: 42px; font-size: 10px; }
+  body.touch #tStick { left: 20px; bottom: 16px; width: 92px; height: 92px; }
+  body.touch #tStick i { left: 26px; top: 26px; }
+  body.touch #touchUi button { width: 46px; height: 46px; background: rgba(18,22,27,.55); padding: 0; font-size: 10px; white-space: nowrap; letter-spacing: -.03em; }
+  body.touch #touchUi [data-t="fire"] { right: 16px; bottom: 16px; width: 68px; height: 68px; font-size: 12px; background: rgba(228,231,226,.75); }
+  body.touch #touchUi [data-t="sub"] { right: 92px; bottom: 10px; width: 50px; height: 50px; }
+  body.touch #touchUi [data-t="optm"] { right: 88px; bottom: 68px; }
+  body.touch #touchUi [data-t="jump"] { right: 22px; bottom: 92px; width: 50px; height: 50px; }
+  body.touch #touchUi [data-t="step"] { right: 78px; bottom: 120px; }
+  body.touch #touchUi [data-t="zoom"] { right: 142px; bottom: 104px; width: 42px; height: 42px; }
+  body.touch #touchUi [data-t="bail"] { right: 90px; top: 46px; bottom: auto; width: 38px; height: 38px; font-size: 10px; }
+  body.touch #touchUi [data-t="pause"] { right: 90px; top: 4px; width: 38px; height: 38px; font-size: 10px; }
+  body.touch #touchUi [data-t="gear"] { right: 148px; bottom: 14px; width: 38px; height: 70px; border-radius: 19px; font-size: 10px; }
+  body.touch #touchUi [data-t="stance"] { right: 190px; bottom: 100px; width: 40px; height: 40px; font-size: 10px; }
+  body.touch #touchUi [data-t="split"] { right: 128px; bottom: 152px; width: 40px; height: 40px; font-size: 10px; }
+  body.touch #touchUi [data-t="route"] { right: 26px; bottom: 150px; width: 40px; height: 40px; font-size: 10px; }
   body.touch #spec { top: 40px; left: 50%; transform: translateX(-50%); width: auto; max-width: 70vw; }
   body.touch #camCap { top: 74px; left: 50%; transform: translateX(-50%); }
-  body.touch #toast { top: 26%; font-size: 12px; padding: 4px 10px; }
-  body.touch #stamp { font-size: 40px; }
-  body.touch #sysMsg b { font-size: 22px; padding: 4px 18px; }
+  body.touch #toast { top: 30%; }
+  body.touch #banner { top: 52px; }
+  body.touch #sysMsg { top: 26%; }
 }
 
 /* ===== 画面（タイトル・結果）===== */
@@ -269,9 +289,9 @@ body.touch #banner em { font-size: 14px; padding: 6px 8px; }
 .res .pstat div { border: 1px solid var(--ln); padding: 8px; text-align: center; }
 .res .pstat b { display: block; font-size: 26px; }
 .cfg label { width: 100px; font-size: 13px; font-weight: 700; color: var(--tx2); }
-.seg { display: flex; flex-wrap: wrap; gap: 2px; }
-.seg b { border: 1px solid var(--ln); padding: 5px 12px; font-size: 13px; cursor: pointer; background: #151a20; font-weight: 400; color: var(--tx2); }
-.seg b.on { background: var(--tx); color: #12161a; font-weight: 700; border-color: var(--tx); }
+.seg, .tseg { display: flex; flex-wrap: wrap; gap: 2px; }
+.seg b, .tseg b { border: 1px solid var(--ln); padding: 5px 12px; font-size: 13px; cursor: pointer; background: #151a20; font-weight: 400; color: var(--tx2); }
+.seg b.on, .tseg b.on { background: var(--tx); color: #12161a; font-weight: 700; border-color: var(--tx); }
 /* 音の設定 */
 .sndp { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .cfg .sndp { flex: 1; min-width: 0; }
@@ -411,3 +431,33 @@ body.cine #cine i { height: 9vh; }
 #cross.far i { border-color: #ff8f7a; }
 #cross.far span { color: #ffb3a6; }
 #lockHint { left: 50%; top: 60%; transform: translateX(-50%); background: var(--pn); border-left: 3px solid var(--acc); color: var(--tx); padding: 8px 18px; font-weight: 700; font-size: 15px; }
+
+/* スマホ操作の設定（タイトル・一時停止） */
+.tchp { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--tx2); }
+.cfg .tchp { flex: 1; min-width: 0; }
+.tchp > label, .tchp > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tchp > label > span, .tchp > div > span { min-width: 92px; }
+.tchp input[type=range] { width: 120px; accent-color: var(--acc); }
+.tchp em { font-style: normal; color: var(--tx); font-variant-numeric: tabular-nums; }
+.tchp .tseg b { padding: 4px 10px; font-size: 12px; }
+.tchb button { border: 1px solid var(--ln); background: #151a20; color: var(--tx); padding: 8px 14px; font-size: 13px; }
+.sheet.small .tchp { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--ln); }
+@media (orientation: landscape) and (max-height: 520px) { .sheet.small { margin-top: 2vh; } }
+/* ボタンの配置を変える画面 */
+#tEdit { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
+  background: var(--pn2); border: 1px solid var(--ln); border-top: 2px solid var(--acc); padding: 6px 10px; max-width: 96vw; }
+#tEdit b { font-size: 12px; letter-spacing: .1em; }
+#tEdit span { font-size: 11px; color: var(--tx2); }
+#tEdit button { border: 1px solid var(--ln); background: #151a20; color: var(--tx); padding: 6px 10px; font-size: 12px; }
+#tEdit button.main { background: var(--tx); color: #12161a; font-weight: 700; }
+body.tedit #touchUi button { outline: 1px dashed var(--acc); outline-offset: 2px; touch-action: none; }
+body.tedit #touchUi button.hide { display: block !important; opacity: .55; }
+body.tedit #touchUi button.tsel { outline: 2px solid var(--acc); }
+body.tedit #slots, body.tedit #oplog, body.tedit #booth { opacity: .3; }/* 大きくした作戦図の「とじる」（作戦図のどこをさわっても閉じる） */
+#radarBox .rClose { display: none; position: absolute; right: 4px; top: 4px; background: var(--tx); color: #12161a; font-size: 13px; font-weight: 700; padding: 6px 14px; }
+#radarBox.big .rClose { display: block; }/* 合成弾：左下の進み具合・スマホの「合成弾」ボタン */
+#stTxt .cp { color: var(--op); font-weight: 700; }
+#stTxt .cp i { display: block; height: 4px; background: #2b333b; margin: 2px 0 3px; }
+#stTxt .cp i s { display: block; height: 100%; background: var(--op); }
+#stTxt .cp.on { color: var(--acc); }
+#touchUi [data-t="optm"].ready { border-color: var(--acc); background: rgba(217,164,65,.35); }

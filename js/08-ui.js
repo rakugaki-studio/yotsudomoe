@@ -48,6 +48,7 @@ function buildTitle() {
       <div class="row"><label>時間帯</label>${seg('tod', [['rand', 'おまかせ'], ['day', '昼'], ['dusk', '夕方'], ['night', '夜']])}</div>
       <div class="row"><label>天気</label>${seg('weather', [['rand', 'おまかせ'], ['clear', '晴'], ['rain', '雨'], ['snow', '雪']])}</div>
       <div class="row"><label>音</label>${typeof sndPanel === 'function' ? sndPanel() : ''}</div>
+      ${typeof tchPanel === 'function' && tchDevice() ? `<div class="row"><label>スマホ操作</label>${tchPanel(false)}</div>` : ''}
     </section>
     <h2>役割</h2>
     <section class="roles">${ROLE_ORDER.map(r => `<div class="role" data-r="${r}"><b>${ROLES[r].nm}<em>コスト ${loadCost(ROLES[r])}</em></b><span>${ROLES[r].d}</span></div>`).join('')}</section>
@@ -72,6 +73,7 @@ function buildTitle() {
   $('#demoBtn').onclick = () => startGame(true);
   $('#howBtn').onclick = () => { buildHow(); $('#how').classList.remove('hide'); };
   if (typeof sndBind === 'function') sndBind($('#title'));
+  if (typeof tchBind === 'function') tchBind($('#title'));
   refreshTitle();
 }
 function refreshTitle() {
@@ -210,7 +212,10 @@ function buildHow() {
   <h3>商業施設のステージ</h3>
   <p>まん中に天井のある大きな建物があり、中は店と通路と吹きぬけです。中は照明で明るく見通せますが、どこかの壁ぎわにある <b>配電盤</b>（作戦図の「電」）にさわると照明が消えます。落とした部隊はすぐに暗視（緑の画面）に切りかわり、ほかの部隊はオペレーターが切りかえるまでの約10秒、${C.DARK_VIS}mほどしか見えません。暗いところで撃つと銃口の光で見つかりやすくなります。建物が崩れたり擲弾が爆ぜたりすると、しばらく土煙が残って視線をさえぎります。</p>
   <h3>弾の割り振りと分割</h3>
-  <p>弾をつくるギア（直射弾・炸裂弾・曲射弾・追尾弾）は、R で「威力・弾速・射程」のどれを重く見るかを切りかえられます。T では弾を <b>2〜4つに分割</b> でき、弾の数がふえるかわりに1つの威力は約1/k になり（合計はわずかにふえる）、散らばりも広がります。広く撒いて当てたい・障壁の横からかすめたいときは分割、障壁を一点で割りたいときは分割なし、と使い分けます。炸裂弾を分割すると爆ぜる範囲はせまくなります。</p>
+  <p>弾をつくるギア（直射弾・炸裂弾・曲射弾・追尾弾）は、R で「威力・弾速・射程」のどれを重く見るかを切りかえられます。T では弾を <b>2〜4つに分割</b> でき、弾の数がふえるかわりに1つの威力は割った数だけ減り（2つで1/2・3つで1/3・4つで1/4、合計は同じ）、散らばりも広がります。広く撒いて当てたい・障壁の横からかすめたいときは分割、障壁を一点で割りたいときは分割なし、と使い分けます。炸裂弾を分割すると爆ぜる範囲はせまくなります。</p>
+  <h3>合成弾</h3>
+  <p>右手（メイン）と左手（サブ）の両方で弾をつくるギアを起動しているとき、<b>Q</b>（スマホは「合成」）で2つを合わせて1つの弾にできます。ちがう弾どうしなら両方の特性をあわせ持ち、同じ弾どうしなら元の特性が強くなります。合成には <b>${C.COMP_T}秒</b> かかり、その間は両手とも撃てません（動いたり跳んだりはできる）。エーテルは両方のギアの1回分の合計の${Math.round(C.COMP_COST * 100)}%を始めに払います。できあがったら左クリック（または Q）で撃ち、撃ったあとは両手とも${C.COMP_CD}秒撃てません。合成中・合成のあとにどちらかのギアを持ちかえると、合成は消えます。割り振り（R）と分割（T）は合成弾にもかかります。</p>
+  <table class="keys">${Object.entries(CBUL).map(([k, c]) => `<tr><td>${c.nm}</td><td>${c.d}</td></tr>`).join('')}</table>
   <h3>そのほかのギア</h3>
   <p>拳銃・散弾銃（近いほど強い）・機関砲（強いが足がおそくなる）・擲弾銃（山なりに飛んで壁の向こうで爆ぜる）。瞬移は向いた方へ一瞬で移ります。標識弾は反対の手の射撃に目印をつけ、当たった敵は外套を着ていても12秒間レーダーに映ります。仕掛けは見えない罠を置き、近づいた敵の足もとで爆ぜます。</p>
   <h3>ジャンプと高さ</h3>
@@ -234,7 +239,7 @@ function buildHow() {
    <tr><td>G</td><td>味方を集める</td><td>B 長押し</td><td>緊急離脱</td></tr>
    <tr><td>M</td><td>地図を大きく</td><td>Esc</td><td>マウスを離す（一時停止）</td></tr>
   </table>
-  <p>スマホ：左半分をなぞって移動、右半分をなぞって見回し、「撃つ」で攻撃。下の枠をタップで切りかえ。</p>
+  <p>スマホ：左半分をなぞって移動（すばやく弾くとステップ）、右半分をなぞって見回し。「撃つ」「サブ」は押したまま指を滑らせると、撃ちながら狙いを動かせます。ギアは下の枠をタップするか、「ギア」の帯を上下になぞる（メイン）・左右になぞる（サブ）。作戦図はタップで大きく、もう一度タップかスマホの「戻る」で閉じる。「停止」で一時停止。視点の速さ・加速・エイムアシストの強さ・ステップのしかたはタイトルと一時停止の画面で変えられ、一時停止の画面の「ボタンの配置を変える」でボタンを好きな所へ動かせます。</p>
   <div class="go"><button id="howClose" class="main">とじる</button></div></div>`;
   $('#howClose').onclick = () => $('#how').classList.add('hide');
 }
@@ -430,8 +435,10 @@ function setPause(on) {
     const pr = S.mode === 'practice';
     el.innerHTML = `<div class="sheet small"><h2>一時停止${pr ? '（練習）' : ''}</h2><div class="go col"><button id="pRes" class="main">つづける</button>` +
       (pr ? `<button id="pKind">的の動き：${DUMMY_JP[S.prac.kind]}</button><button id="pPlace">的を置きなおす</button><button id="pStat">記録を0にもどす</button>` : '') +
-      `<button id="pHow">あそびかた</button><button id="pQuit">やめてタイトルへ</button></div>${typeof sndPanel === 'function' ? sndPanel() : ''}</div>`;
+      `<button id="pHow">あそびかた</button><button id="pQuit">やめてタイトルへ</button></div>${typeof sndPanel === 'function' ? sndPanel() : ''}` +
+      `${IN.touch && typeof tchPanel === 'function' ? tchPanel(true) : ''}</div>`;
     if (typeof sndBind === 'function') sndBind(el);
+    if (typeof tchBind === 'function') tchBind(el);
     if (pr) {
       $('#pKind').onclick = () => { const ks = Object.keys(DUMMY_JP), k = ks[(ks.indexOf(S.prac.kind) + 1) % ks.length]; S.prac.kind = k; CFG.dummy = k; saveCfg(); for (const u of S.units) if (u.dummy) { u.dummy.kind = k; u.dummy.hx = u.x; u.dummy.hy = u.y; } $('#pKind').textContent = '的の動き：' + DUMMY_JP[k]; };
       $('#pPlace').onclick = () => { pracReplace(); toast('的を置きなおした'); };
@@ -467,6 +474,7 @@ function keyHint(u) {
   if (gm) A.push(k('左クリック', GEARS[gm].nm));
   if (gs) A.push(k('右クリック', GEARS[gs].nm));
   if (gm && GEARS[gm].opt) A.push(k('Q', GEARS[gm].opt.nm));
+  else if (compOf(u)) A.push(k('Q', u.comp ? (u.comp.ready ? '合成弾を撃つ' : '合成中') : '合成（' + compOf(u).c.nm + '）'));
   if (gs && GEARS[gs].opt) A.push(k('E', GEARS[gs].opt.nm));
   A.push(k('スペース', 'ジャンプ'), k('Shift', 'ステップ'));
   if ([gm, gs].some(g => g && GEARS[g].type === 'snipe')) A.push(k('C', 'スコープ'));
@@ -486,12 +494,16 @@ function touchVis(u) {
   const vis = {
     sub: !!gs,
     zoom: [gm, gs].some(g => g && GEARS[g].type === 'snipe'),
-    optm: !!(gm && GEARS[gm].opt),
+    optm: !!(gm && GEARS[gm].opt) || !!compOf(u),
     split: [gm, gs].some(g => g && GEARS[g].type === 'shoot'),
     route: u.has('kyoku'),
     stance: u.has('tateken') || [gm, gs].includes('shield'),
+    step: !(typeof TCH !== 'undefined' && TCH.flick),   // ステップはふだんスティックを弾く（設定でボタンにもできる）
   };
   for (const [t, on] of Object.entries(vis)) { const b = document.querySelector(`#touchUi [data-t="${t}"]`); if (b) b.classList.toggle('hide', !on); }
+  // 「技」のボタン：両手が弾のギアなら合成（合成中・できたら「合成弾」）
+  const ob = document.querySelector('#touchUi [data-t="optm"]'), cp = !(gm && GEARS[gm].opt) && compOf(u);
+  if (ob) { const txt = cp ? (u.comp ? (u.comp.ready ? '合成弾' : '合成中') : '合成') : '技'; if (ob.textContent !== txt) ob.textContent = txt; ob.classList.toggle('ready', !!(cp && u.comp && u.comp.ready)); }
 }
 // 隊員の顔のアイコン（作戦図のこまと同じ絵。隊員ごとに一度だけ描く）
 const FACES = new Map();
@@ -576,6 +588,7 @@ function hudTick() {
     if (u.has('tateken')) lines.push(`<div>受け ${Math.round(u.gv * 100)}%</div>`);
     else { const gi = guardInfo(u); if (gi && gi.kind === 'blade') lines.push(`<div>刃で受ける ${Math.round(u.gv * 100)}%</div>`); }
     if (u.has('kyoku')) lines.push(`<div>曲射弾：${CURVE_JP[u.curveMode || 'auto']}</div>`);
+    if (u.comp) { const c = CBUL[u.comp.key]; lines.push(u.comp.ready ? `<div class="cp on">合成弾 ${c.nm}・撃てる</div>` : `<div class="cp">合成中 ${c.nm}<i><s style="width:${Math.round(clamp(u.comp.t / C.COMP_T, 0, 1) * 100)}%"></s></i></div>`); }
     if (u.weights) lines.push(`<div class="warn">重り ${u.weights}</div>`);
     if (S.dark && !S.teams[u.team].nv) lines.push(`<div class="warn">暗視まで ${Math.max(0, Math.ceil(S.teams[u.team].nvT - S.t))}秒</div>`);
     if (u.markT.some((t, i) => i !== u.team && t > S.t)) lines.push('<div class="warn">標識がついている</div>');
@@ -865,6 +878,7 @@ async function runSim(n) {
     out.ledge = (out.ledge || 0) + (S.nLedge || 0);
     if (duel) { const L = S.opts.duel.last; out.duelW = out.duelW || {}; const k = L.w < 0 ? 'draw' : S.units[L.w].role; out.duelW[k] = (out.duelW[k] || 0) + 1; (out.firstSee = out.firstSee || []).push(Math.round(S.units.map(u => u.engBy[1 - u.team]).reduce((a, b) => Math.min(a, b > 0 ? b : 1e9), 1e9))); }
     out.trapHit = (out.trapHit || 0) + (S.nTrap || 0); out.tele = (out.tele || 0) + (S.nTele || 0);
+    out.comp = (out.comp || 0) + (S.nComp || 0); out.compShot = (out.compShot || 0) + (S.nCompShot || 0);   // 合成弾：始めた数・撃った数
     out.t0kp = (out.t0kp || 0) + S.teams[0].kp; out.t0rank = (out.t0rank || 0) + ranking().find(r => r.T.id === 0).place / n;
     (out.durs = out.durs || []).push(Math.round(S.endT));
     const outs = S.units.filter(u => !u.alive).map(u => u.outT).sort((a, b) => a - b);

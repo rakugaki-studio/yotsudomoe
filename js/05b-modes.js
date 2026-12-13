@@ -79,7 +79,7 @@ function dummyUpdate(u, dt) {
 // 離脱した人を立ちなおらせる（練習）
 function reviveUnit(u) {
   for (const p of PARTS) Object.assign(u.parts[p], { hp: PART_HP[p], max: PART_HP[p], lost: false, wound: 0 });
-  Object.assign(u, { alive: true, tr: u.maxT, weights: 0, slowT: 0, leak: 0, z: 0, vz: 0, vx: 0, vy: 0, air: false, dash: null, killer: null, outWhy: '', indirect: false,
+  Object.assign(u, { alive: true, comp: null, tr: u.maxT, weights: 0, slowT: 0, leak: 0, z: 0, vz: 0, vx: 0, vy: 0, air: false, dash: null, killer: null, outWhy: '', indirect: false,
     shv: 1, shBreak: 0, gv: 1, lastHit: null, lastHitT: -99, route: [] });
   u.markT = u.markT.map(() => -99);
   if (u.act.m < 0) { const w = mainWeapons(u)[0]; if (w) activate(u, 'm', u.slots.m.indexOf(w)); }

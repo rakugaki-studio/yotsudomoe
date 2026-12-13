@@ -151,7 +151,8 @@ function useGear(u, side, tx, ty, opt) {
   const D = GEARS[g], ang = Math.atan2(ty - u.y, tx - u.x);
   switch (D.type) {
     case 'melee': return melee(u, side, g, ang, opt);
-    case 'shoot': case 'gun': case 'snipe': return fire(u, side, g, tx, ty);
+    case 'shoot': { const r = typeof compUse === 'function' ? compUse(u, side, tx, ty, opt) : undefined; return r !== undefined ? r : fire(u, side, g, tx, ty); }   // 合成弾（03b-composite.js）
+    case 'gun': case 'snipe': return fire(u, side, g, tx, ty);
     case 'shield': u.shMode = u.shMode === 'wide' ? 'focus' : 'wide'; setCd(u, side, 0.25); return true;
     case 'wall': return raiseWall(u, side, tx, ty);
     case 'jump': return jump(u, side, tx, ty);
@@ -284,8 +285,8 @@ function shieldBash(u, side, ang) {
   }
   return true;
 }
-function fire(u, side, g, tx, ty) {
-  const D = GEARS[g], lead = u.gear(other(side)) === 'omori', mark = u.gear(other(side)) === 'hyoushiki';
+function fire(u, side, g, tx, ty, Dx) {   // Dx：合成弾のときの弾の中身（GEARS[g] のかわり）
+  const D = Dx || GEARS[g], lead = u.gear(other(side)) === 'omori', mark = u.gear(other(side)) === 'hyoushiki';
   const cost = D.cost * (lead ? 1.2 : 1) * (mark ? 1.2 : 1);
   if (u.tr < cost + 1) { if (u.isPlayer) toast('エーテルが足りない'); setCd(u, side, 0.5); return false; }
   u.tr -= cost; setCd(u, side, D.cd); u.atkT = S.t;
@@ -300,8 +301,8 @@ function fire(u, side, g, tx, ty) {
   const z0 = u.z + 1.4, kz = clamp((aimZ(u, tx, ty) - z0) / Math.max(1, dist), -4, 4);   // 弾の高さは体の中心から狙った点へまっすぐ
   const zAt = (x, y) => z0 + kz * ((x - u.x) * Math.cos(a0) + (y - u.y) * Math.sin(a0));   // 体の中心からの線の上の高さ（弾は1.3m前から出るので、その分だけ上下にずらす）
   const base = { team: u.team, owner: u, g, dmg: lead ? 0 : dm * (mark ? 0.8 : 1), smul: D.smul, pierce: !!D.pierce || lead, lead, mark, bld: lead ? 0 : (D.bld || 0) / sk,
-    blast: lead ? 0 : (D.rad || 0) * (1 - 0.15 * (sk - 1)), cs: 0.32 / Math.sqrt(sk), pw: D.type === 'snipe' ? HITW.snipe : HITW.ranged, spd: sp, kind: D.type, z: zAt(sx, sy), kz, ox: u.x, oy: u.y, oz: z0 };
-  addFx({ k: 'muz', x: sx, y: sy, z: u.z, a: a0, big: D.type === 'snipe', g: D.type === 'shoot', gid: g, lead });
+    blast: lead ? 0 : (D.rad || 0) * (1 - 0.15 * (sk - 1)), cs: (D.cs || 0.32) / Math.sqrt(sk), turn: D.turn, comp: D.comp, pw: D.type === 'snipe' ? HITW.snipe : HITW.ranged, spd: sp, kind: D.type, z: zAt(sx, sy), kz, ox: u.x, oy: u.y, oz: z0 };
+  addFx({ k: 'muz', x: sx, y: sy, z: u.z, a: a0, big: D.type === 'snipe' || !!D.comp, g: D.type === 'shoot', gid: g, lead });
   if (D.kick) {   // 狙撃銃の反動：自分は照準がはね上がる（一部だけもどる）。重銃は体ごと後ろへ押される
     u.kickT = S.t;
     if (u.isPlayer && typeof recoilKick === 'function') recoilKick(D.kick);
@@ -311,11 +312,11 @@ function fire(u, side, g, tx, ty) {
   if (D.type === 'shoot') {
     const n = D.n * sk, spr = (D.spr || 0.03) * (1 + 0.3 * (sk - 1));
     if (D.sub === 'curve') {   // 曲射弾：前もって決めた軌道（経由点）どおりに飛ぶ。弾は一列に続く
-      const paths = curvePlan(u, tx, ty, rg).paths, gap = 1.1 / Math.sqrt(sk);
+      const paths = curvePlan(u, tx, ty, rg).paths, gap = 1.1 / Math.sqrt(sk), homeL = D.homeEnd ? homingTarget(u, tx, ty) : null;   // 誘曲弾：線の終わりから追いかける
       for (let i = 0; i < n; i++) {
         const pa = paths[i % paths.length], k = Math.floor(i / paths.length), s0 = -k * gap * (0.75 + Math.random() * 0.5);   // 間かくも少しふぞろいに
         // 弾ごとに軌道から少しずれる（横 jl・上下 jz、m）。途中でいちばん広がり、狙った所でも少しだけばらける（curveOff）
-        S.bullets.push({ ...base, x: sx, y: sy, z: pa.P[0][2], kz: 0, vx: Math.cos(a0) * sp, vy: Math.sin(a0) * sp, life: rg - s0,
+        S.bullets.push({ ...base, x: sx, y: sy, z: pa.P[0][2], kz: 0, vx: Math.cos(a0) * sp, vy: Math.sin(a0) * sp, life: rg - s0, homeL,
           path: { P: pa.P, C: pa.C, s: s0, k: 0, jl: k ? (Math.random() * 2 - 1) * C.CURVE_JL : 0, jz: k ? (Math.random() * 2 - 1) * C.CURVE_JZ : 0 } });
       }
     } else {
@@ -663,7 +664,7 @@ function updBullets(dt) {
         if (s >= Lp) {
           const a = P[P.length - 2], c = P[P.length - 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, [ox, oy, oz] = curveOff(q, a, c, 1);
           b.x = c[0] + ox; b.y = c[1] + oy; b.vx = (c[0] - a[0]) / l * b.spd; b.vy = (c[1] - a[1]) / l * b.spd;
-          b.kz = clamp((c[2] - a[2]) / l, -1.5, 1.5); b.z = c[2] + oz - b.kz * st; b.path = null;
+          b.kz = clamp((c[2] - a[2]) / l, -1.5, 1.5); b.z = c[2] + oz - b.kz * st; b.path = null; if (b.homeL) b.home = b.homeL;
         } else {
           while (C[q.k + 1] < s) q.k++;
           const a = P[q.k], c = P[q.k + 1], t = (s - C[q.k]) / ((C[q.k + 1] - C[q.k]) || 1), [ox, oy, oz] = curveOff(q, a, c, s / Lp);
@@ -674,7 +675,7 @@ function updBullets(dt) {
       } else {
         const h = b.home;
         if (h && h.alive && (S.teams[b.team].seen.has(h) || S.teams[b.team].radar.has(h))) {
-          const cur = Math.atan2(b.vy, b.vx), da = angDiff(Math.atan2(h.y - b.y, h.x - b.x), cur), mt = 2.4 * st / b.spd;
+          const cur = Math.atan2(b.vy, b.vx), da = angDiff(Math.atan2(h.y - b.y, h.x - b.x), cur), mt = 2.4 * (b.turn || 1) * st / b.spd;
           const na = cur + clamp(da, -mt, mt); b.vx = Math.cos(na) * b.spd; b.vy = Math.sin(na) * b.spd;
           if (b.z !== undefined) b.kz = clamp((h.z + 1.1 - b.z) / Math.max(3, Math.hypot(h.x - b.x, h.y - b.y)), -1.5, 1.5);   // 高さも追う
         }

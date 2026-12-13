@@ -2,7 +2,7 @@
 // ===== 操作：肩ごし視点。マウスで見回し（ポインターロック）、WASDはカメラの向きに対して動く =====
 const IN = { keys: {}, pressed: {}, md: [false, false, false], mp: [false, false, false], touch: false, locked: false, drag: false, dragT: -9,
   yaw: 0, pitch: 0.12, zoom: false, stick: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, look: { id: null, x: 0, y: 0 },
-  fireHold: false, subHold: false, bailHold: 0 };
+  fireHold: false, subHold: false, bailHold: 0, btnLook: new Map() };
 
 function look(dx, dy) {
   const k = (R.scope ? V3.cam.fov / 62 * 1.1 : IN.zoom ? 0.4 : 1) * (IN.asNear ? ASSIST.fric : 1);   // スコープ中は画角に合わせて細かく。アシストの近くでは少しねばる
@@ -54,9 +54,28 @@ function initInput() {
   cv.addEventListener('touchend', touchEnd, { passive: false });
   cv.addEventListener('touchcancel', touchEnd, { passive: false });
   document.querySelectorAll('#touchUi button').forEach(b => {
-    b.addEventListener('touchstart', e => { e.preventDefault(); touchBtn(b.dataset.t, true); }, { passive: false });
-    b.addEventListener('touchend', e => { e.preventDefault(); touchBtn(b.dataset.t, false); }, { passive: false });
+    const t = b.dataset.t, aim = t === 'fire' || t === 'sub';   // 撃つ・サブは押した指を滑らせると視点も動く
+    b.addEventListener('touchstart', e => {
+      e.preventDefault(); if (tchEditing()) return;
+      for (const c of e.changedTouches) { if (aim) IN.btnLook.set(c.identifier, { x: c.clientX, y: c.clientY, t: performance.now() }); if (t === 'gear') gswStart(c); }
+      touchBtn(t, true);
+    }, { passive: false });
+    const end = e => {
+      e.preventDefault();
+      for (const c of e.changedTouches) { IN.btnLook.delete(c.identifier); if (t === 'gear' && !tchEditing()) gswEnd(c); }
+      if (!tchEditing()) touchBtn(t, false);
+    };
+    b.addEventListener('touchend', end, { passive: false });
+    b.addEventListener('touchcancel', end, { passive: false });
   });
+  document.addEventListener('touchmove', e => {
+    if (!IN.btnLook.size) return;
+    for (const c of e.changedTouches) {
+      const p = IN.btnLook.get(c.identifier); if (!p) continue;
+      const now = performance.now(); touchLook(c.clientX - p.x, c.clientY - p.y, now - p.t);
+      p.x = c.clientX; p.y = c.clientY; p.t = now;
+    }
+  }, { passive: false });
 }
 // 弾の分割を切りかえる（1→2→3→4→1）
 function splitNext(u) {
@@ -71,19 +90,31 @@ function enableTouch() {
   document.getElementById('touchUi').classList.remove('hide');
   document.getElementById('lockHint').classList.add('hide');
   document.body.classList.add('touch');
+  if (typeof touchVis === 'function' && S && S.player) touchVis(S.player);
+  tchApplyLayout();
 }
 function touchStart(e) {
   e.preventDefault(); enableTouch();
+  if (tchEditing()) return;
+  const now = performance.now();
   for (const t of e.changedTouches) {
-    if (t.clientX < R.W / 2 && IN.stick.id === null) IN.stick = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0 };
-    else if (IN.look.id === null) IN.look = { id: t.identifier, x: t.clientX, y: t.clientY };
+    if (t.clientX < R.W / 2 && IN.stick.id === null) IN.stick = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0, restT: now, fl: false };
+    else if (IN.look.id === null) IN.look = { id: t.identifier, x: t.clientX, y: t.clientY, t: now };
   }
 }
 function touchMove(e) {
   e.preventDefault();
+  if (tchEditing()) return;
+  const now = performance.now();
   for (const t of e.changedTouches) {
-    if (t.identifier === IN.stick.id) { const dx = t.clientX - IN.stick.ox, dy = t.clientY - IN.stick.oy, l = Math.hypot(dx, dy), k = l > 50 ? 50 / l : 1; IN.stick.x = dx * k / 50; IN.stick.y = dy * k / 50; }
-    if (t.identifier === IN.look.id) { look((t.clientX - IN.look.x) * 1.6, (t.clientY - IN.look.y) * 1.6); IN.look.x = t.clientX; IN.look.y = t.clientY; if (S) IN.dragT = S.t; }
+    if (t.identifier === IN.stick.id) {
+      const st = IN.stick, dx = t.clientX - st.ox, dy = t.clientY - st.oy, l = Math.hypot(dx, dy), k = l > 50 ? 50 / l : 1;
+      st.x = dx * k / 50; st.y = dy * k / 50;
+      // ステップ：まん中ふきんから 0.14秒以内に端まで弾く（一度出したら、まん中にもどすまで次は出ない）
+      if (l < 14) { st.restT = now; st.fl = false; }
+      else if (TCH.flick && !st.fl && l >= 46 && now - st.restT < 140) { st.fl = true; IN.pressed.ShiftLeft = true; }
+    }
+    if (t.identifier === IN.look.id) { touchLook(t.clientX - IN.look.x, t.clientY - IN.look.y, now - IN.look.t); IN.look.x = t.clientX; IN.look.y = t.clientY; IN.look.t = now; }
   }
   const s = document.querySelector('#tStick i');
   if (s) s.style.transform = `translate(${IN.stick.x * 34}px,${IN.stick.y * 34}px)`;
@@ -101,6 +132,7 @@ function touchBtn(k, down) {
   if (k === 'zoom' && down) IN.zoom = !IN.zoom;
   if (k === 'split' && down && S && S.player && S.player.alive) splitNext(S.player);
   if (!down) return;
+  if (k === 'pause') setPause(true);
   if (k === 'optm') IN.pressed.KeyQ = true;
   if (k === 'step') IN.pressed.ShiftLeft = true;
   if (k === 'jump') IN.pressed.Space = true;
@@ -183,20 +215,23 @@ function playerControl(u, dt) {
 // 照準がすでに敵の体に乗っているときは何もしない。近くにいる間は見回しが fric 倍にねばる
 const ASSIST = { ang: 0.035, lat: 0.5, maxAng: 0.08, pull: 0.5, fric: 0.8 };
 const ASV = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
+// スマホは TCH.assist：0 切・1 ふつう（PCと同じ）・2 強め（範囲と寄せ方が約1.5倍、射手の直射弾・炸裂弾にも弱めに）
 function assistTarget(u, side) {
-  const g = u.gear(side), D = g && GEARS[g];
-  if (!D || D.type !== 'gun' || D.sub === 'lob' || !u.canUse(side, g) || !R.aim || R.aim.unit || !ASV || !V3.cam) return null;
+  const g = u.gear(side), D = g && GEARS[g], lv = IN.touch && typeof TCH !== 'undefined' ? TCH.assist : 1;
+  const shoot = lv === 2 && D && D.type === 'shoot' && (D.sub === 'straight' || D.sub === 'blast');
+  if (!D || !lv || !((D.type === 'gun' && D.sub !== 'lob') || shoot) || !u.canUse(side, g) || !R.aim || R.aim.unit || !ASV || !V3.cam) return null;
+  const big = lv === 2 ? 1.5 : 1, A = { ang: ASSIST.ang * big, lat: ASSIST.lat * big, maxAng: ASSIST.maxAng * big, pull: shoot ? 0.3 : lv === 2 ? 0.7 : ASSIST.pull };
   const c = V3.cam.position, f = V3.cam.getWorldDirection(ASV);
   let best = null, ba = Infinity;
   for (const e of S.units) {
     if (!e.alive || e.team === u.team || !visibleTo(u.team, e)) continue;
     const ez = bodyBase(e) + 1.25, dx = e.x - c.x, dy = ez - c.y, dz = e.y - c.z, d = Math.hypot(dx, dy, dz);
     if (d < 1 || Math.hypot(e.x - u.x, e.y - u.y) > D.rng) continue;
-    const a = Math.acos(clamp((dx * f.x + dy * f.y + dz * f.z) / d, -1, 1)), lim = Math.min(ASSIST.maxAng, Math.max(ASSIST.ang, ASSIST.lat / d));
+    const a = Math.acos(clamp((dx * f.x + dy * f.y + dz * f.z) / d, -1, 1)), lim = Math.min(A.maxAng, Math.max(A.ang, A.lat / d));
     if (a < lim && a < ba && rayFree(u.x, u.y, e.x, e.y, u.z + 1.4, ez)) { ba = a; best = { d, dx, dy, dz }; }
   }
   if (!best) return null;
-  const p = ASSIST.pull, { d } = best;
+  const p = A.pull, { d } = best;
   let nx = f.x * (1 - p) + best.dx / d * p, ny = f.y * (1 - p) + best.dy / d * p, nz = f.z * (1 - p) + best.dz / d * p;
   const l = Math.hypot(nx, ny, nz) || 1;
   return [c.x + nx / l * d, c.z + nz / l * d, c.y + ny / l * d];   // ゲームの x, y と高さ

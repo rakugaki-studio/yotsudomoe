@@ -1257,6 +1257,26 @@ function swingStance(u, o, P, ph, sw) {
   }
   o.body.position.set(Math.cos(u.ang) * fwd, -drop, Math.sin(u.ang) * fwd);
 }
+// 合成弾：胸の前で、両手の光の立方体が回りながら近づいて1つになる。できあがったら1つの立方体が脈打つ
+function compFxSync(u, o) {
+  const c = u.comp;
+  if (!c) { if (o.cf) o.cf.visible = false; return; }
+  if (!o.cf) {
+    const tc = new THREE.Color(TEAMS[u.team].col).lerp(new THREE.Color('#ffffff'), 0.5);
+    const mat = () => new THREE.MeshBasicMaterial({ color: tc, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const geo = V3.cfGeo || (V3.cfGeo = Object.assign(new THREE.BoxGeometry(0.17, 0.17, 0.17), { shared: true }));
+    const g = new THREE.Group(), a = new THREE.Mesh(geo, mat()), b = new THREE.Mesh(geo, mat());
+    const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: V3.softTex, color: tc, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    g.add(a, b, core); g.userData = { a, b, core }; o.g.add(g); o.cf = g;
+  }
+  const g = o.cf, k = c.ready ? 1 : clamp(c.t / C.COMP_T, 0, 1), fx = Math.cos(u.ang), fz = Math.sin(u.ang);
+  const { a, b, core } = g.userData, sep = (1 - k) * 0.45, spin = S.t * (4 + k * 9), pulse = c.ready ? Math.sin(S.t * 9) : 0;
+  g.visible = true; g.position.set(fx * 0.62, 1.2, fz * 0.62);
+  a.position.set(-fz * sep, Math.sin(spin) * 0.06, fx * sep); b.position.set(fz * sep, -Math.sin(spin) * 0.06, -fx * sep);
+  a.rotation.set(spin, spin * 0.7, 0); b.rotation.set(-spin, spin * 0.5, 0);
+  a.scale.setScalar(c.ready ? 1.35 + pulse * 0.15 : 0.8 + k * 0.4); b.visible = !c.ready; b.scale.setScalar(0.8 + k * 0.4);
+  core.scale.setScalar(0.3 + k * 0.6 + pulse * 0.1); core.material.opacity = 0.35 + k * 0.5;
+}
 function syncUnit(u, o, show, dt) {
   if (!u.alive) {
     if (o.alive) { o.alive = false; o.g.visible = false; }
@@ -1269,6 +1289,7 @@ function syncUnit(u, o, show, dt) {
   const y = unitY(u);
   o.g.position.set(u.x, y, u.y);
   o.body.rotation.y = -u.ang;
+  compFxSync(u, o);
   // 歩き
   const sp = Math.hypot(u.vx, u.vy), k = Math.min(1, sp / 10);
   o.phase += dt * (4 + sp * 0.9);
@@ -2033,7 +2054,7 @@ function syncMarks(shown) {
       const rt = sc.querySelector('.rng'); rt.textContent = R.aim.d < 259 ? Math.round(dd) + ' m' : '― m'; rt.classList.toggle('far', R.aim.d < 259 && dd > D.rng);
     }
   }
-  if (pl && pl.alive && !IN.touch && !scoped) {
+  if (pl && pl.alive && !scoped) {   // スマホでも出す（撃つと画面のまん中＝照準へ飛ぶ）
     cr.classList.remove('hide');
     const g = pl.gear('m'), D = g && GEARS[g];
     const rg = D && D.rng ? D.rng * (D.type === 'shoot' ? PRESETS[pl.preset].r : 1) : 0;

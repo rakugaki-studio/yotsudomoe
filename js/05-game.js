@@ -193,6 +193,7 @@ function updUnit(u, dt) {
   u.tr -= (drain + u.leak) * dt;
   if (u.tr <= 0) { bailout(u, null, u.leak > drain ? 'エーテル切れ（漏出）' : 'エーテル切れ'); return; }
 
+  if (u.comp) compTick(u, dt);   // 合成弾を合成中
   if (S.arena && u.ai) arenaGoal(u);   // 1対1：行き先は囲いの中
   if (u.isPlayer) playerControl(u, dt); else if (u.frozen) { u.vx = u.vy = 0; } else if (u.dummy) dummyUpdate(u, dt); else aiUpdate(u, dt);   // frozen：確認用（?show）で動かない
   if (!u.alive) return;

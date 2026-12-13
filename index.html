@@ -33,7 +33,7 @@
     <div id="clock"></div>
     <div id="scores"></div>
   </div>
-  <div id="radarBox"><canvas id="radar" width="880" height="880"></canvas><div id="radarCap"></div></div>
+  <div id="radarBox"><canvas id="radar" width="880" height="880"></canvas><div id="radarCap"></div><b class="rClose">とじる</b></div>
   <div id="oplog"></div>
   <div id="booth"><h4>実況席 <small>実況 早瀬 ／ 解説 黒部</small></h4><div class="lines"></div></div>
   <div id="banner"></div>
@@ -58,6 +58,8 @@
     <button data-t="route" class="hide">曲げ方</button>
     <button data-t="stance" class="hide">構え</button>
     <button data-t="bail">離脱</button>
+    <button data-t="gear">ギア</button>
+    <button data-t="pause">停止</button>
   </div>
 </div>
 
@@ -73,12 +75,14 @@
 <script src="js/01b-features.js"></script>
 <script src="js/02-unit.js"></script>
 <script src="js/03-combat.js"></script>
+<script src="js/03b-composite.js"></script>
 <script src="js/04-ai.js"></script>
 <script src="js/05-game.js"></script>
 <script src="js/05b-modes.js"></script>
 <script src="js/06-render.js"></script>
 <script src="js/06b-features.js"></script>
 <script src="js/07-input.js"></script>
+<script src="js/07d-touch.js"></script>
 <script src="js/07b-booth.js"></script>
 <script src="js/07c-sound.js"></script>
 <script src="js/08-ui.js"></script>

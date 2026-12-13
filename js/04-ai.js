@@ -165,6 +165,7 @@ function travelGear(u) {
 function aiGearsFight(u, k, d, losT, threats) {
   const st = u.style;
   const hurt = S.t - u.hurtT < 1.2 || S.t - u.shHitT < 0.8;
+  if (u.comp && !(hurt && threats.length > 1)) return;   // 合成中はギアを持ちかえない（囲まれて撃たれているときだけやめる）
   let m = -1, s = -1;
   if (st === 'stealth' && d > 4.5 && !hurt) {   // 透明化で近づく
     s = idxOf(u, 's', ['toumei']);
@@ -324,6 +325,13 @@ function aiUpdate(u, dt) {
     const ax = u.x + Math.cos(a) * d, ay = u.y + Math.sin(a) * d;
     turnTo(u, a, dt);
     const myLos = seen && los(u, e);
+    // 合成弾：余裕があれば合成を始め、できたら狙いが合ったときに撃つ（03b-composite.js）
+    if (u.comp) {
+      if (u.comp.ready && Math.abs(angDiff(u.ang, a)) < 0.25 && known && d < CBUL[u.comp.key].rng * 0.95) {
+        if (CBUL[u.comp.key].sub === 'curve') u.aiRoute = myLos ? [] : aiCurveRoute(u, e);
+        if (fireComp(u, ax, ay)) ai.shots++;
+      }
+    } else if (seen && !(typeof Q !== 'undefined' && Q.get('nocomp'))) aiComp(u, e, d, dt, myLos);
     if (Math.abs(angDiff(u.ang, a)) < 0.25 && known) {
       for (const side of ['m', 's']) {
         const gg = u.gear(side);
