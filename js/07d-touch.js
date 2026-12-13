@@ -57,9 +57,12 @@ function tchApplyLayout() {
   }
 }
 addEventListener('resize', () => setTimeout(tchApplyLayout, 60));
-const TE = { sel: null, drag: null };
+const TE = { sel: null, drag: null, solo: false };
+// 配置の編集を開く。試合中（一時停止の画面）からも、タイトルからも開ける（solo：試合なしでボタンだけを出す）
 function tchEditOpen() {
-  document.body.classList.add('tedit'); $('#pause').classList.add('hide');
+  TE.solo = !(S && !S.over && !$('#hud').classList.contains('hide'));
+  if (TE.solo) { enableTouch(); $('#title').classList.add('hide'); $('#hud').classList.remove('hide'); document.body.classList.add('tsolo'); }
+  document.body.classList.add('tedit'); $('#pause').classList.add('hide'); tchApplyLayout();
   let bar = $('#tEdit');
   if (!bar) { bar = document.createElement('div'); bar.id = 'tEdit'; document.body.appendChild(bar); }
   bar.innerHTML = `<b>ボタンの配置</b><span>ボタンを指で動かす。えらんだボタンの大きさ</span>` +
@@ -80,6 +83,7 @@ function tchEditOpen() {
 function tchEditClose() {
   document.body.classList.remove('tedit'); TE.sel = null; TE.drag = null; tchMark();
   const bar = $('#tEdit'); if (bar) bar.classList.add('hide');
+  if (TE.solo) { TE.solo = false; document.body.classList.remove('tsolo'); $('#hud').classList.add('hide'); $('#title').classList.remove('hide'); return; }
   if (S && S.player) { touchVis(S.player); setPause(true); }
 }
 function tchMark() { for (const el of tchBtns()) el.classList.toggle('tsel', el === TE.sel && tchEditing()); }
@@ -129,7 +133,7 @@ function tchPanel(inGame) {
   const val = k => k === 'flick' ? (TCH.flick ? 1 : 0) : TCH[k];
   return `<div class="tchp"><label><span>視点の速さ</span><input type="range" min="40" max="250" step="10" value="${Math.round(TCH.sens * 100)}" data-tch="sens"><em>${TCH.sens.toFixed(1)}</em></label>` +
     TCH_SEGS.map(([k, nm, ops]) => `<div><span>${nm}</span><div class="tseg">${ops.map(([v, l]) => `<b data-tk="${k}" data-v="${v}" class="${val(k) === v ? 'on' : ''}">${l}</b>`).join('')}</div></div>`).join('') +
-    (inGame ? `<div class="tchb"><button type="button" class="tchEdit">ボタンの配置を変える</button></div>` : '') + '</div>';
+    `<div class="tchb"><button type="button" class="tchEdit">ボタンの配置を変える</button></div></div>`;
 }
 function tchBind(root) {
   if (!root) return;

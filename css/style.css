@@ -145,21 +145,21 @@ button { font: inherit; }
 /* スマホ */
 #touchUi { inset: 0; }
 #touchUi button { position: absolute; pointer-events: auto; width: 64px; height: 64px; border: 1px solid #56616b; background: rgba(18,22,27,.75); font-size: 13px; font-weight: 700; color: var(--tx); border-radius: 50%; }
-#touchUi [data-t="fire"] { right: 14px; bottom: 170px; width: 80px; height: 80px; background: rgba(228,231,226,.85); color: #12161a; }
-#touchUi [data-t="sub"] { right: 102px; bottom: 170px; }
-#touchUi [data-t="zoom"] { right: 174px; bottom: 170px; }
-#touchUi [data-t="optm"] { right: 102px; bottom: 242px; }
-#touchUi [data-t="step"] { right: 14px; bottom: 256px; }
+#touchUi [data-t="fire"] { right: 30px; bottom: 170px; width: 80px; height: 80px; background: rgba(228,231,226,.85); color: #12161a; }
+#touchUi [data-t="sub"] { right: 118px; bottom: 170px; }
+#touchUi [data-t="zoom"] { right: 190px; bottom: 170px; }
+#touchUi [data-t="optm"] { right: 118px; bottom: 242px; }
+#touchUi [data-t="step"] { right: 30px; bottom: 256px; }
 #touchUi [data-t="bail"] { right: 174px; bottom: 242px; font-size: 12px; }
-#touchUi [data-t="route"] { right: 174px; bottom: 314px; width: 54px; height: 54px; font-size: 12px; border-color: #7be3a0; }
+#touchUi [data-t="route"] { right: 190px; bottom: 314px; width: 54px; height: 54px; font-size: 12px; border-color: #7be3a0; }
 #touchUi [data-t="route"].hide { display: none; }
-#touchUi [data-t="split"] { right: 102px; bottom: 314px; width: 54px; height: 54px; font-size: 12px; }
-#touchUi [data-t="jump"] { right: 14px; bottom: 328px; font-size: 12px; border-color: var(--acc); }
-#touchUi [data-t="stance"] { right: 14px; bottom: 402px; width: 54px; height: 54px; font-size: 12px; }
-#touchUi [data-t="gear"] { right: 174px; bottom: 386px; width: 54px; height: 54px; font-size: 12px; border-style: dashed; }
+#touchUi [data-t="split"] { right: 118px; bottom: 314px; width: 54px; height: 54px; font-size: 12px; }
+#touchUi [data-t="jump"] { right: 30px; bottom: 328px; font-size: 12px; border-color: var(--acc); }
+#touchUi [data-t="stance"] { right: 30px; bottom: 402px; width: 54px; height: 54px; font-size: 12px; }
+#touchUi [data-t="gear"] { right: 190px; bottom: 386px; width: 54px; height: 54px; font-size: 12px; border-style: dashed; }
 #touchUi [data-t="pause"] { right: 142px; top: 64px; width: 42px; height: 42px; font-size: 11px; }
 body.touch #touchUi [data-t="bail"] { right: 4px; bottom: auto; top: 206px; width: 46px; height: 46px; font-size: 11px; }
-#tStick { position: absolute; left: 30px; bottom: 170px; width: 110px; height: 110px; border: 1px dashed rgba(228,231,226,.5); border-radius: 50%; }
+#tStick { position: absolute; left: 18px; bottom: 170px; width: 110px; height: 110px; border: 1px dashed rgba(228,231,226,.5); border-radius: 50%; }
 #tStick i { position: absolute; left: 35px; top: 35px; width: 40px; height: 40px; border-radius: 50%; background: rgba(228,231,226,.6); }
 body.touch #keys { display: none; }
 body.touch #top { top: 4px; left: 4px; right: 4px; transform: none; justify-content: center; }
@@ -224,7 +224,7 @@ body.touch .lbl b { font-size: 9px; line-height: 13px; }
   body.touch #oplog p:nth-last-of-type(n+3) { display: none; }
   body.touch #locCap { top: 150px; left: 4px; }
   body.touch #locCap b { font-size: 13px; } body.touch #locCap small, body.touch #locCap span { font-size: 9px; }
-  body.touch #slots { bottom: 4px; gap: 2px; }
+  body.touch #slots { bottom: 4px; gap: 2px; left: 43%; }
   body.touch .srow { gap: 2px; }
   body.touch .srow .side { width: 34px; font-size: 9px; padding: 1px 3px; white-space: nowrap; }
   body.touch .srow .side small { display: none; }
@@ -235,18 +235,18 @@ body.touch .lbl b { font-size: 9px; line-height: 13px; }
   body.touch #tStick { left: 20px; bottom: 16px; width: 92px; height: 92px; }
   body.touch #tStick i { left: 26px; top: 26px; }
   body.touch #touchUi button { width: 46px; height: 46px; background: rgba(18,22,27,.55); padding: 0; font-size: 10px; white-space: nowrap; letter-spacing: -.03em; }
-  body.touch #touchUi [data-t="fire"] { right: 16px; bottom: 16px; width: 68px; height: 68px; font-size: 12px; background: rgba(228,231,226,.75); }
-  body.touch #touchUi [data-t="sub"] { right: 92px; bottom: 10px; width: 50px; height: 50px; }
-  body.touch #touchUi [data-t="optm"] { right: 88px; bottom: 68px; }
-  body.touch #touchUi [data-t="jump"] { right: 22px; bottom: 92px; width: 50px; height: 50px; }
-  body.touch #touchUi [data-t="step"] { right: 78px; bottom: 120px; }
-  body.touch #touchUi [data-t="zoom"] { right: 142px; bottom: 104px; width: 42px; height: 42px; }
+  body.touch #touchUi [data-t="fire"] { right: 60px; bottom: 28px; width: 68px; height: 68px; font-size: 12px; background: rgba(228,231,226,.75); }
+  body.touch #touchUi [data-t="sub"] { right: 136px; bottom: 22px; width: 50px; height: 50px; }
+  body.touch #touchUi [data-t="optm"] { right: 132px; bottom: 80px; }
+  body.touch #touchUi [data-t="jump"] { right: 66px; bottom: 104px; width: 50px; height: 50px; }
+  body.touch #touchUi [data-t="step"] { right: 122px; bottom: 132px; }
+  body.touch #touchUi [data-t="zoom"] { right: 186px; bottom: 116px; width: 42px; height: 42px; }
   body.touch #touchUi [data-t="bail"] { right: 90px; top: 46px; bottom: auto; width: 38px; height: 38px; font-size: 10px; }
   body.touch #touchUi [data-t="pause"] { right: 90px; top: 4px; width: 38px; height: 38px; font-size: 10px; }
-  body.touch #touchUi [data-t="gear"] { right: 148px; bottom: 14px; width: 38px; height: 70px; border-radius: 19px; font-size: 10px; }
-  body.touch #touchUi [data-t="stance"] { right: 190px; bottom: 100px; width: 40px; height: 40px; font-size: 10px; }
-  body.touch #touchUi [data-t="split"] { right: 128px; bottom: 152px; width: 40px; height: 40px; font-size: 10px; }
-  body.touch #touchUi [data-t="route"] { right: 26px; bottom: 150px; width: 40px; height: 40px; font-size: 10px; }
+  body.touch #touchUi [data-t="gear"] { right: 192px; bottom: 26px; width: 38px; height: 70px; border-radius: 19px; font-size: 10px; }
+  body.touch #touchUi [data-t="stance"] { right: 234px; bottom: 112px; width: 40px; height: 40px; font-size: 10px; }
+  body.touch #touchUi [data-t="split"] { right: 172px; bottom: 164px; width: 40px; height: 40px; font-size: 10px; }
+  body.touch #touchUi [data-t="route"] { right: 70px; bottom: 162px; width: 40px; height: 40px; font-size: 10px; }
   body.touch #spec { top: 40px; left: 50%; transform: translateX(-50%); width: auto; max-width: 70vw; }
   body.touch #camCap { top: 74px; left: 50%; transform: translateX(-50%); }
   body.touch #toast { top: 30%; }
@@ -460,4 +460,7 @@ body.tedit #slots, body.tedit #oplog, body.tedit #booth { opacity: .3; }/* 大�
 #stTxt .cp i { display: block; height: 4px; background: #2b333b; margin: 2px 0 3px; }
 #stTxt .cp i s { display: block; height: 100%; background: var(--op); }
 #stTxt .cp.on { color: var(--acc); }
-#touchUi [data-t="optm"].ready { border-color: var(--acc); background: rgba(217,164,65,.35); }
+#touchUi [data-t="optm"].ready { border-color: var(--acc); background: rgba(217,164,65,.35); }/* タイトルから開いた配置の編集（試合なし）：ボタンとスティックだけを暗い背景に出す */
+body.tsolo #hud { background: #1a2027; }
+body.tsolo #hud > *:not(#touchUi) { display: none !important; }
+body.tsolo #touchUi::after { content: '試合の画面のボタンの位置です（横持ち・縦持ちで別々に保存）'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 12px; color: var(--tx2); white-space: nowrap; }
