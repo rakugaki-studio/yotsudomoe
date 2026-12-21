@@ -52,7 +52,7 @@ const LINES = {
   trap: [[['a', '{v}、仕掛けを踏んだ！'], ['b', '{t}の罠師が置いていたものです。通り道を読まれていましたね']]],
   tele: [[['a', '消えた!? {v}、瞬移で一気に回りこんだ！']]],
   mark: [[['a', '{v}に標識がついた！'], ['b', '外套を着ていても、これでレーダーに映ります。もう隠れられない']]],
-  lead: [[['a', '重りが3つ！ {v}の足が完全に止まった！']]],
+  lead: [[['a', '重りが4つ！ {v}の足が完全に止まった！']]],
   timeL: [[['a', '残り{s}！'], ['b', '{lead}。ここからは生存点の2点も計算に入ってきます']]],
   idle: [
     [['b', 'いまトップは{top}の{p}点。ただ、まだ生存点の2点がありますから']],
@@ -64,13 +64,17 @@ const LINES = {
 };
 function fillL(s, v) { return s.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? ''); }
 // pri=true は列の先頭へ。cool は同じ種類を続けて言わない秒数
+// オンライン：試合の出来事の実況はホストが決めて全員へ送る（09b-netgame.js）。開始のあいさつと間つなぎだけ、それぞれの端末で
+const CAST_LOCAL = new Set(['start', 'idle']);
 function cast(kind, v, pri, cool) {
-  if (!S || S.sim || !LINES[kind] || S.mode === 'practice') return;   // 練習は実況なし
+  if (!S || S.sim || !LINES[kind] || S.mode === 'practice' || S.mode === 'monster') return;   // 練習と討伐は実況なし（討伐は 2026-12-21 ユーザー「討伐では実況解説は消して」）
+  if (S.net === 'guest' && !CAST_LOCAL.has(kind)) return;
   if (S.t - (BOOTH.said[kind] ?? -99) < (cool ?? 6)) return;
   BOOTH.said[kind] = S.t;
   const lines = pickL(LINES[kind]).map(([who, s]) => ({ who, txt: fillL(s, v || {}) }));
   if (pri) BOOTH.q.unshift(...lines); else BOOTH.q.push(...lines);
   if (BOOTH.q.length > 6) BOOTH.q.splice(6);
+  if (S.net === 'host' && !CAST_LOCAL.has(kind) && typeof netEvAll === 'function') netEvAll(['cs', lines, pri ? 1 : 0]);
 }
 function boothReset() {
   BOOTH.q = []; BOOTH.shown = []; BOOTH.next = 0; BOOTH.idleT = 0; BOOTH.said = {};
@@ -98,6 +102,7 @@ function boothTick(dt) {
 
 // ===== 画面中央の知らせ（離脱・全滅など）=====
 function banner(html, col) {
+  if (S && S.net === 'host' && typeof netEvAll === 'function') netEvAll(['bn', html, col]);   // オンライン：参加者にも同じ知らせ
   const el = document.getElementById('banner'); if (!el || !S || S.sim) return;
   el.innerHTML = html; el.style.setProperty('--c', col || '#9aa3ad');
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
@@ -109,11 +114,18 @@ function banner(html, col) {
 function castStart() {
   boothReset();
   if (typeof sndMatchStart === 'function') sndMatchStart();
-  if (S.mode === 'practice') return;
+  document.body.classList.toggle('noCast', S.mode === 'monster');   // 討伐は実況の欄ごと出さない
+  if (S.mode === 'practice' || S.mode === 'monster') return;
   if (S.mode === 'duel') {   // 1対1：何本目か・相手の役割
     const D = S.opts.duel, a = S.units[0], b = S.units[1];
     BOOTH.q.push({ who: 'a', txt: `1対1、第${D.round}本！ ${tnm(a)}の${ROLES[a.role].nm}と、${b.name}の${ROLES[b.role].nm}。先に${D.need}本とった方の勝ちです` },
       { who: 'b', txt: D.round === 1 ? 'せまい囲いの向かいあった角から。すぐにぶつかりますよ' : `ここまで${D.win[0]}対${D.win[1]}。前の本の動きをどう生かすか` });
+    BOOTH.said.start = S.t;
+    return;
+  }
+  if (M.river) {
+    BOOTH.q.push({ who: 'a', txt: `さあ始まりました、市街模擬戦！ ${S.teams.length}部隊、ステージは${TOD_JP[S.tod]}の河川敷。${S.weather === 'rain' ? 'ひどい雨です' : '広いマップです'}` },
+      { who: 'b', txt: '川をはさんで町が2つ。橋と堤防の切れ目をどこが押さえるか。河川敷は見通しがいいので、狙撃手は堤防の上がほしいでしょう' });
     BOOTH.said.start = S.t;
     return;
   }
@@ -180,7 +192,7 @@ function directorPick() {
   const hot = S.hot.filter(h => S.t - h.t < 3).sort((a, b) => b.t - a.t)[0];
   if (!hot) return cur;
   let best = null, bd = 1e9;
-  for (const u of S.units) if (u.alive && (u.team === hot.a || u.team === hot.b)) { const d = Math.hypot(u.x - hot.x, u.y - hot.y); if (d < bd) { bd = d; best = u; } }
+  for (const u of S.units) if (u.alive && (u.team === hot.a || u.team === hot.b) && !u.mon) { const d = Math.hypot(u.x - hot.x, u.y - hot.y); if (d < bd) { bd = d; best = u; } }
   if (best && cur && (best === cur || Math.hypot(cur.x - hot.x, cur.y - hot.y) < 40)) return cur;
   if (best) R.cutT = S.t;
   return best || cur;
@@ -191,11 +203,11 @@ function reviewLines() {
   const rk = ranking(), top = rk[0];
   const mvp = S.units.slice().sort((a, b) => b.kills - a.kills || b.alive - a.alive)[0];
   const out = [];
-  const draw = rk[1] && rk[1].pts === top.pts && rk[1].alive === top.alive;
-  out.push(['a', draw ? `${tn(top.T.id)}と${tn(rk[1].T.id)}が合計${top.pts}点で並びました！` : `${tn(top.T.id)}の勝利！ 撃破${top.T.kp}点に生存点${top.T.sp}点、合計${top.pts}点です`]);
+  const winners = rk.filter(r => r.place === 1).map(r => tn(r.T.id));
+  out.push(['a', winners.length > 1 ? `${winners.join('・')}が合計${top.pts}点で並びました！` : `${tn(top.T.id)}の勝利！ 撃破${top.T.kp}点に生存点${top.T.sp}点、合計${top.pts}点です`]);
   if (mvp && mvp.kills) out.push(['b', `${tnm(mvp)}が${mvp.kills}人を撃破。${ROLES[mvp.role].nm}として、試合を動かしていました`]);
   const byKill = S.teams.slice().sort((a, b) => b.kp - a.kp)[0];
-  if (rk[1] && rk[1].pts === top.pts) out.push(['b', top.alive !== rk[1].alive ? `${tn(rk[1].T.id)}と同点。残っている人数の差で、順位が決まりました` : `${tn(rk[1].T.id)}と同点、残りの人数も同じ。引き分けです`]);
+  if (rk[1] && rk[1].pts === top.pts) out.push(['b', top.alive !== rk[1].alive ? `${tn(rk[1].T.id)}と同点。残っている人数の差で、順位が決まりました` : `残った人数も同じで、${winners.length}部隊が同率首位です`]);
   else if (byKill.kp > top.T.kp && top.T.sp) out.push(['b', `撃破点だけなら${tn(byKill.id)}が上。最後まで残った生存点の${C.SURVIVE}点が、順位を分けました`]);
   const selfOut = S.units.filter(u => !u.alive && u.outWhy === '任意の離脱').length;
   if (selfOut) out.push(['b', `自分から離脱した隊員が${selfOut}人。相手に点を渡さない判断も光りました`]);

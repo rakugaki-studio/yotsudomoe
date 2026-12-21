@@ -5,33 +5,35 @@
 // ・できあがったら、次の左クリック（または Q）で合成弾を撃つ。撃ったあとは両手とも少し撃てない
 // ・どちらかのギアを持ちかえる・腕をなくす・離脱すると、合成は消える（エーテルはもどらない）
 // 2つのちがう弾 → 両方の特性をあわせ持つ。同じ弾どうし → 元の特性が強くなる
-// 1発の合計の威力は、2つのギアを1回ずつ撃った合計のおよそ1.2倍（合成の時間と、撃ったあと両手が止まる分）
+// 2026-12-20 作り直し（ユーザーの指示）：弾の数は1つ分（同じ弾どうしはその数、ちがう弾は2つの数のまん中）にして、そのぶん1発を重く。
+//  合計の威力は、2つのギアを1回ずつ撃った合計の ちがう弾 約1.25倍・同じ弾 約1.45倍（前はどれも約1.2倍で、弾の数が2つ分あった）
+//  参考：1回分の合計 直射弾 4.2×8=33.6・炸裂弾 9×3=27・曲射弾 4.6×6=27.6・追尾弾 2.9×6=17.4。曲がり turn は 03-combat の 2.4rad/秒 にかける倍率（追尾弾そのものは 0.8）
 C.COMP_T = 1.5;      // 合成にかかる秒数
 C.COMP_COST = 1.1;   // エーテル：両方のギアの1回分の合計 × これ
 C.COMP_CD = 1.6;     // 撃ったあと両手とも撃てない秒数
 const CBUL = {
-  // 同じ弾どうし：強くなる
-  'choku+choku':         { nm: '穿弾',   sub: 'straight', n: 4,  dmg: 17,  spd: 115, rng: 72, spr: 0.012, smul: 2.3, cs: 0.5,
-                           d: '直射弾×直射弾。数をしぼって重く速くした弾。まっすぐ遠くまで届き、障壁を大きく削る。' },
-  'sakuretsu+sakuretsu': { nm: '轟爆弾', sub: 'blast',    n: 3,  dmg: 15,  spd: 42,  rng: 56, spr: 0.06,  smul: 1.1, rad: 9, bld: 45, cs: 0.6,
-                           d: '炸裂弾×炸裂弾。大きく爆ぜる重い弾。建物も大きく壊す。' },
-  'kyoku+kyoku':         { nm: '千曲弾', sub: 'curve',    n: 14, dmg: 3.9, spd: 62,  rng: 72, spr: 0,     smul: 1.0, cs: 0.36,
-                           d: '曲射弾×曲射弾。曲がる弾がたくさん続く。遠くまで届き、広くばらける。' },
-  'tsuibi+tsuibi':       { nm: '群追弾', sub: 'homing',   n: 12, dmg: 3.5, spd: 50,  rng: 82, spr: 0.55,  smul: 0.8, turn: 1.8, cs: 0.34,
-                           d: '追尾弾×追尾弾。よく曲がって追いかける弾の群れ。遠くまで届く。' },
-  // ちがう弾どうし：両方の特性
-  'choku+sakuretsu':     { nm: '迅爆弾', sub: 'blast',    n: 5,  dmg: 10,  spd: 82,  rng: 62, spr: 0.04,  smul: 1.2, rad: 4.5, bld: 18, cs: 0.46,
-                           d: '直射弾×炸裂弾。速くまっすぐ飛んで、当たると爆ぜる。' },
-  'choku+kyoku':         { nm: '鋭曲弾', sub: 'curve',    n: 8,  dmg: 7.5, spd: 88,  rng: 68, spr: 0,     smul: 1.4, cs: 0.42,
-                           d: '直射弾×曲射弾。曲がって回りこむうえに、速くて重い。障壁もよく削る。' },
-  'choku+tsuibi':        { nm: '疾追弾', sub: 'homing',   n: 8,  dmg: 6.8, spd: 72,  rng: 72, spr: 0.25,  smul: 1.2, turn: 1.3, cs: 0.4,
-                           d: '直射弾×追尾弾。速く飛びながら相手を追いかける。' },
-  'kyoku+sakuretsu':     { nm: '回爆弾', sub: 'curve',    n: 4,  dmg: 11,  spd: 52,  rng: 66, spr: 0,     smul: 1.0, rad: 4.5, bld: 16, cs: 0.5,
-                           d: '曲射弾×炸裂弾。物かげへ回りこんで爆ぜる。' },
-  'sakuretsu+tsuibi':    { nm: '追爆弾', sub: 'homing',   n: 4,  dmg: 10,  spd: 46,  rng: 70, spr: 0.4,   smul: 1.0, rad: 4.5, bld: 14, turn: 1.1, cs: 0.5,
-                           d: '炸裂弾×追尾弾。相手を追いかけて、当たると爆ぜる。' },
-  'kyoku+tsuibi':        { nm: '誘曲弾', sub: 'curve',    n: 10, dmg: 4.6, spd: 56,  rng: 74, spr: 0,     smul: 0.9, homeEnd: true, turn: 1.4, cs: 0.38,
-                           d: '曲射弾×追尾弾。決めた線を曲がって飛び、線の終わりからは相手を追いかける。' },
+  // 同じ弾どうし：元の特性がもっと強くなる（合計 約1.45倍）
+  'choku+choku':         { nm: '穿弾',   sub: 'straight', n: 8, dmg: 12,  spd: 125, rng: 82, spr: 0.02,  smul: 2.6, cs: 0.5,
+                           d: '直射弾×直射弾。重く速い弾が8発。まっすぐ遠くまで届き、障壁を大きく削る。' },
+  'sakuretsu+sakuretsu': { nm: '轟爆弾', sub: 'blast',    n: 3, dmg: 26,  spd: 50,  rng: 60, spr: 0.05,  smul: 1.2, rad: 10, bld: 60, cs: 0.66,
+                           d: '炸裂弾×炸裂弾。とても大きく爆ぜる重い弾が3発。建物も大きく壊す。' },
+  'kyoku+kyoku':         { nm: '千曲弾', sub: 'curve',    n: 6, dmg: 13.4, spd: 70, rng: 82, spr: 0,     smul: 1.2, cs: 0.46,
+                           d: '曲射弾×曲射弾。重い曲がる弾が6発。速く、遠くまで回りこむ。' },
+  'tsuibi+tsuibi':       { nm: '群追弾', sub: 'homing',   n: 6, dmg: 8.4, spd: 56,  rng: 88, spr: 0.5,   smul: 1.0, turn: 1.45, cs: 0.44,
+                           d: '追尾弾×追尾弾。追尾弾よりずっとよく曲がって追いかける重い弾が6発。遠くまで届く。' },
+  // ちがう弾どうし：両方の特性をあわせ持つ（合計 約1.25倍）
+  'choku+sakuretsu':     { nm: '迅爆弾', sub: 'blast',    n: 5, dmg: 15,  spd: 85,  rng: 62, spr: 0.035, smul: 1.4, rad: 5, bld: 22, cs: 0.52,
+                           d: '直射弾×炸裂弾。速くまっすぐ飛んで、当たると爆ぜる弾が5発。' },
+  'choku+kyoku':         { nm: '鋭曲弾', sub: 'curve',    n: 7, dmg: 11,  spd: 90,  rng: 70, spr: 0,     smul: 1.6, cs: 0.46,
+                           d: '直射弾×曲射弾。曲がって回りこむうえに、速くて重い弾が7発。障壁もよく削る。' },
+  'choku+tsuibi':        { nm: '疾追弾', sub: 'homing',   n: 7, dmg: 9,   spd: 78,  rng: 74, spr: 0.25,  smul: 1.4, turn: 1.0, cs: 0.44,
+                           d: '直射弾×追尾弾。速く飛びながら相手を追いかける重い弾が7発。' },
+  'kyoku+sakuretsu':     { nm: '回爆弾', sub: 'curve',    n: 4, dmg: 17,  spd: 56,  rng: 66, spr: 0,     smul: 1.1, rad: 5, bld: 20, cs: 0.56,
+                           d: '曲射弾×炸裂弾。物かげへ回りこんで爆ぜる弾が4発。' },
+  'sakuretsu+tsuibi':    { nm: '追爆弾', sub: 'homing',   n: 4, dmg: 14,  spd: 50,  rng: 70, spr: 0.4,   smul: 1.1, rad: 5, bld: 18, turn: 0.95, cs: 0.56,
+                           d: '炸裂弾×追尾弾。相手を追いかけて、当たると爆ぜる弾が4発。' },
+  'kyoku+tsuibi':        { nm: '誘曲弾', sub: 'curve',    n: 6, dmg: 9.4, spd: 60,  rng: 76, spr: 0,     smul: 1.0, homeEnd: true, turn: 1.1, cs: 0.46,
+                           d: '曲射弾×追尾弾。決めた線を曲がって飛び、線の終わりからは相手を追いかける重い弾が6発。' },
 };
 const compKey = (a, b) => [a, b].sort().join('+');
 // いま合成できるか：両手とも弾をつくるギアで、使える腕なら合成の中身を返す
@@ -46,9 +48,9 @@ function startComp(u) {
   if (!k || u.comp || !u.alive) return false;
   if (u.cd.m > 0 || u.cd.s > 0) return false;
   const cost = (GEARS[k.gm].cost + GEARS[k.gs].cost) * C.COMP_COST;
-  if (u.tr < cost + 1) { if (u.isPlayer) toast('エーテルが足りない'); return false; }
+  if (u.tr < cost + 1) { notifyUnit(u, 'toast', 'エーテルが足りない'); return false; }
   u.tr -= cost; u.comp = { key: k.key, gm: k.gm, gs: k.gs, t: 0, ready: false };
-  if (u.isPlayer) toast('合成中：' + k.c.nm);
+  notifyUnit(u, 'toast', '合成中：' + k.c.nm);
   if (typeof sndGear === 'function') sndGear(u, k.gm);
   S.nComp = (S.nComp || 0) + 1;
   return true;
@@ -57,13 +59,13 @@ function startComp(u) {
 function compTick(u, dt) {
   const c = u.comp; if (!c) return;
   if (!u.alive || u.gear('m') !== c.gm || u.gear('s') !== c.gs || !u.canUse('m', c.gm) || !u.canUse('s', c.gs)) {
-    u.comp = null; if (u.isPlayer && u.alive) toast('合成が消えた'); return;
+    u.comp = null; if (u.alive) notifyUnit(u, 'toast', '合成が消えた'); return;
   }
   if (c.ready) return;
   c.t += dt;
   if (c.t >= C.COMP_T) {
     c.ready = true;
-    if (u.isPlayer) { toast('合成弾：' + CBUL[c.key].nm + '　撃てる'); if (typeof sndUi === 'function') sndUi('banner'); }
+    notifyUnit(u, 'toast', '合成弾：' + CBUL[c.key].nm + '　撃てる'); notifyUnit(u, 'banner');
   }
 }
 // できあがった合成弾を撃つ

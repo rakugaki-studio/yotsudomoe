@@ -30,6 +30,7 @@ function addTerr(cx, cy, cw, ch, hgt, kind, extra) {
 function inWater(x, y) { const cx = Math.floor(x / CS), cy = Math.floor(y / CS); return inb(cx, cy) && M.water[cidx(cx, cy)] === 1; }
 
 function genFeatures(stage) {
+  if (stage === 'river' && typeof genRiver === 'function') { genRiver(); genPads(); genDrums(); return; }   // 河川敷：川・堤防・橋・冠水・がれきの区画（01c-river.js）
   genCanal(stage);
   genTerraces(stage);
   genPads();
@@ -116,7 +117,7 @@ function buildTerrace(b) {
 // ----- 跳躍台 -----
 function genPads() {
   const want = Math.round(N * N / 1000), tall = new Set();
-  for (const b of M.blds) if ((b.kind === 'tower' && b.fl >= 4) || b.kind === 'terrace') tall.add(b);
+  for (const b of M.blds) if ((b.kind === 'tower' && b.fl >= 4) || b.kind === 'terrace' || b.kind === 'levee') tall.add(b);
   for (let tries = 0; tries < 3000 && M.pads.length < want; tries++) {
     const cx = rint(2, N - 3), cy = rint(2, N - 3), i = cidx(cx, cy);
     if (M.grid[i] || M.water[i] || M.lot[i] === 3) continue;
@@ -160,13 +161,13 @@ function featUnit(u) {
 function padLaunch(u, p) {
   u.padT = S.t;
   // 向き：移動していればその向き（自分は移動キー、止まっていれば見ている向き）。上下は自分は見上げぐあい、AIはななめ上
-  const P = u.isPlayer && typeof IN !== 'undefined', mv = Math.hypot(u.vx, u.vy);
-  const a = P ? ((u.mvx || u.mvy) ? Math.atan2(u.mvy, u.mvx) : IN.yaw) : mv > 2 ? Math.atan2(u.vy, u.vx) : p.a;
-  const el = clamp(P ? flingEl() + 0.25 : 1.15, 0.3, 1.5), V = PAD_V * 1.15 * (0.6 + 0.4 * jumpMob(u));
+  const A = aimOf(u), P = !!A, mv = Math.hypot(u.vx, u.vy);
+  const a = P ? ((u.mvx || u.mvy) ? Math.atan2(u.mvy, u.mvx) : A.yaw) : mv > 2 ? Math.atan2(u.vy, u.vx) : p.a;
+  const el = clamp(P ? flingEl(u) + 0.25 : 1.15, 0.3, 1.5), V = PAD_V * 1.15 * (0.6 + 0.4 * jumpMob(u));
   u.dash = null; u.air = true; u.jumps = 0; u.flingT = S.t;
   u.vz = Math.sin(el) * V; u.vx = Math.cos(a) * Math.cos(el) * V; u.vy = Math.sin(a) * Math.cos(el) * V;
   addFx({ k: 'pad', x: p.x, y: p.y, a, c: '#9fe8cf', fixed: true });
-  if (u.isPlayer) toast('跳躍台');
+  notifyUnit(u, 'toast', '跳躍台');
 }
 // ドラム缶に当てる（弾・刃・爆発から）
 function hitDrum(d, dmg, src, g) {

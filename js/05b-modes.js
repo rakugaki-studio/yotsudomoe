@@ -12,6 +12,7 @@ const PRAC_RESPAWN = 2.5;      // 練習で離脱してから立ちなおすま�
 function modeOpts(o) {
   if (o.mode === 'duel') { o.teams = 2; o.size = 1; }
   if (o.mode === 'practice') { o.teams = 2; o.size = 1; o.dur = 1e9; }
+  if (o.mode === 'monster') { o.teams = 2; o.size = 4; o.dur = 1e9; o.mwave = o.mwave === 3 ? 3 : 5; }   // 討伐：自分＋NPC 3人。敵性体（部隊1）は波で出る（05c-monster.js）
   return o;
 }
 
@@ -79,7 +80,7 @@ function dummyUpdate(u, dt) {
 // 離脱した人を立ちなおらせる（練習）
 function reviveUnit(u) {
   for (const p of PARTS) Object.assign(u.parts[p], { hp: PART_HP[p], max: PART_HP[p], lost: false, wound: 0 });
-  Object.assign(u, { alive: true, comp: null, tr: u.maxT, weights: 0, slowT: 0, leak: 0, z: 0, vz: 0, vx: 0, vy: 0, air: false, dash: null, killer: null, outWhy: '', indirect: false,
+  Object.assign(u, { alive: true, comp: null, lock: null, tr: u.maxT, weights: 0, slowT: 0, leak: 0, z: 0, vz: 0, vx: 0, vy: 0, air: false, dash: null, killer: null, outWhy: '', indirect: false,
     shv: 1, shBreak: 0, gv: 1, lastHit: null, lastHitT: -99, route: [] });
   u.markT = u.markT.map(() => -99);
   if (u.act.m < 0) { const w = mainWeapons(u)[0]; if (w) activate(u, 'm', u.slots.m.indexOf(w)); }
@@ -121,7 +122,10 @@ function duelArena() {
     }
     D.arena = best || { cx: Math.floor((N - n) / 2), cy: Math.floor((N - n) / 2), n };
   }
-  const A = D.arena;
+  duelApplyArena(D.arena);
+}
+// 決まった囲い A を今の街にあてはめる（オンラインの参加者は開始の合図の囲いで）
+function duelApplyArena(A) {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (x < A.cx || y < A.cy || x >= A.cx + A.n || y >= A.cy + A.n) M.grid[cidx(x, y)] = OOB;
   M.drums = M.drums.filter(d => inArena(d.x, d.y, 0)); M.pads = (M.pads || []).filter(p => inArena(p.x, p.y, 0));
   S.arena = { x0: A.cx * CS, y0: A.cy * CS, x1: (A.cx + A.n) * CS, y1: (A.cy + A.n) * CS };

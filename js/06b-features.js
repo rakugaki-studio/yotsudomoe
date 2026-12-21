@@ -40,6 +40,7 @@ function buildCanal(W, snow, night) {
   });
   const wcol = snow ? '#6f8794' : night ? '#1a3040' : S.tod === 'dusk' ? '#43586a' : '#3f6b78';
   V3.waterMat = new THREE.MeshLambertMaterial({ color: wcol, map: rip, transparent: true, opacity: 0.78, depthWrite: false });
+  districtWater(V3.waterMat);
   const wm = new THREE.Mesh(g, V3.waterMat); wm.renderOrder = 1; W.add(wm);
   // 岸の石垣（水と陸のさかい）と、橋の床・手すり
   const list = [], stone = snow ? '#d8dadb' : '#8f8a7f', deck = snow ? '#e3e5e7' : '#86827a', rail = '#6e7378';
@@ -60,6 +61,25 @@ function buildCanal(W, snow, night) {
   if (list.length) { const m = new THREE.Mesh(mergeGeo(list), vtoon()); m.receiveShadow = true; W.add(m); }
 }
 
+// 坂1本ぶん：のぼり面のくさび（wall）・踏み面の線（lines）・横の手すり（deco）。高台と商業施設のエスカレーターで使う
+function rampGeo(r, wall, deco, lines, col, rail, step) {
+  const along = r.dir === 0 || r.dir === 2, L = along ? r.w : r.h, Wd = along ? r.h : r.w, h0 = r.h0, h1 = r.hgt;
+  const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(L, 0);
+  const up = r.dir === 0 || r.dir === 1;   // ローカルの +x へのぼる
+  if (up) { sh.lineTo(L, h1); sh.lineTo(L - RAMP_TOP, h1); sh.lineTo(0, h0); } else { sh.lineTo(L, h0); sh.lineTo(RAMP_TOP, h1); sh.lineTo(0, h1); }
+  sh.lineTo(0, 0);
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: Wd, bevelEnabled: false });
+  const m = along ? M4(r.x, 0, r.y) : M4(r.x + r.w, 0, r.y, 0, -Math.PI / 2, 0);
+  wall.push([geo, m, col]);
+  const P = (s, k, y) => { const v = new THREE.Vector3(s, y, k).applyMatrix4(m); return v; };   // ローカル（長さ s・幅 k）→ 世界
+  const hAt = s => h0 + (h1 - h0) * Math.min(1, (up ? s : L - s) / (L - RAMP_TOP));
+  for (let s = step || 0.6; s < L; s += step || 0.6) { const a = P(s, 0, hAt(s) + 0.02), b = P(s, Wd, hAt(s) + 0.02); lines.push(a.x, a.y, a.z, b.x, b.y, b.z); }
+  for (const k of [0.05, Wd - 0.05]) {
+    const n = Math.max(2, Math.round(L / 2));
+    for (let i = 0; i <= n; i++) { const s = L * i / n, p = P(s, k, hAt(s)); deco.push([new THREE.BoxGeometry(0.07, 1.0, 0.07), M4(p.x, p.y + 0.5, p.z), rail]); }
+    for (let i = 0; i < n; i++) { const s0 = L * i / n, s1 = L * (i + 1) / n, a = P(s0, k, hAt(s0) + 1), b = P(s1, k, hAt(s1) + 1); lines.push(a.x, a.y, a.z, b.x, b.y, b.z); }
+  }
+}
 // ----- 高台と坂 -----
 function buildTerraces(W, snow, night) {
   if (!M.terr.length) return;
@@ -101,24 +121,7 @@ function buildTerraces(W, snow, night) {
       }
     }
     // 坂：のぼり面のくさびと、踏み面の線・横の手すり
-    for (const r of T.ramps) {
-      const along = r.dir === 0 || r.dir === 2, L = along ? r.w : r.h, Wd = along ? r.h : r.w, h0 = r.h0, h1 = r.hgt;
-      const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(L, 0);
-      const up = r.dir === 0 || r.dir === 1;   // ローカルの +x へのぼる
-      if (up) { sh.lineTo(L, h1); sh.lineTo(L - RAMP_TOP, h1); sh.lineTo(0, h0); } else { sh.lineTo(L, h0); sh.lineTo(RAMP_TOP, h1); sh.lineTo(0, h1); }
-      sh.lineTo(0, 0);
-      const geo = new THREE.ExtrudeGeometry(sh, { depth: Wd, bevelEnabled: false });
-      const m = along ? M4(r.x, 0, r.y) : M4(r.x + r.w, 0, r.y, 0, -Math.PI / 2, 0);
-      wall.push([geo, m, snow ? '#dcdfe1' : '#a9a397']);
-      const P = (s, k, y) => { const v = new THREE.Vector3(s, y, k).applyMatrix4(m); return v; };   // ローカル（長さ s・幅 k）→ 世界
-      const hAt = s => h0 + (h1 - h0) * Math.min(1, (up ? s : L - s) / (L - RAMP_TOP));
-      for (let s = 0.6; s < L; s += 0.6) { const a = P(s, 0, hAt(s) + 0.02), b = P(s, Wd, hAt(s) + 0.02); lines.push(a.x, a.y, a.z, b.x, b.y, b.z); }
-      for (const k of [0.05, Wd - 0.05]) {
-        const n = Math.max(2, Math.round(L / 2));
-        for (let i = 0; i <= n; i++) { const s = L * i / n, p = P(s, k, hAt(s)); deco.push([new THREE.BoxGeometry(0.07, 1.0, 0.07), M4(p.x, p.y + 0.5, p.z), rail]); }
-        for (let i = 0; i < n; i++) { const s0 = L * i / n, s1 = L * (i + 1) / n, a = P(s0, k, hAt(s0) + 1), b = P(s1, k, hAt(s1) + 1); lines.push(a.x, a.y, a.z, b.x, b.y, b.z); }
-      }
-    }
+    for (const r of T.ramps) rampGeo(r, wall, deco, lines, snow ? '#dcdfe1' : '#a9a397', rail);
   }
   const wm = new THREE.Mesh(mergeGeo(wall), vtoon()); wm.castShadow = wm.receiveShadow = true; W.add(wm);
   const tm = new THREE.Mesh(mergeGeo(top), vtoon()); tm.receiveShadow = true; W.add(tm);
@@ -152,22 +155,17 @@ function buildPads(W) {
 function buildDrums(W) {
   const body = new THREE.CylinderGeometry(0.42, 0.42, 1.0, 12), band = new THREE.CylinderGeometry(0.44, 0.44, 0.07, 12), lid = new THREE.CylinderGeometry(0.36, 0.36, 0.03, 12);
   const gas = new THREE.CylinderGeometry(0.3, 0.3, 1.25, 10), cap = new THREE.SphereGeometry(0.3, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-  const red = toon('#a23a2c'), yel = toon('#d8b03a'), dark = toon('#3b3633'), wh = toon('#d9d6cf');
+  // 1つの缶は色ちがいの部品を1つの形にまとめて描く（部品ごとだと1缶6回描くことになり、町全体で数百回になる）
+  const red = '#a23a2c', yel = '#d8b03a', dark = '#3b3633', wh = '#d9d6cf', mat = vtoon();
+  const Y = y => M4(0, y, 0);
+  const gasGeo = mergeGeo([[gas, Y(0.62), yel], [cap, Y(1.25), yel], [new THREE.BoxGeometry(0.1, 0.18, 0.1), Y(1.62), dark], [new THREE.CylinderGeometry(0.31, 0.31, 0.12, 10), Y(0.9), wh]]);
+  const drumGeo = mergeGeo([[body, Y(0.5), red], [band, Y(0.33), dark], [band, Y(0.67), dark], [new THREE.CylinderGeometry(0.425, 0.425, 0.14, 12), Y(0.5), yel], [lid, Y(1.01), dark]]);
   for (const d of M.drums) {
     const g = new THREE.Group(); g.position.set(d.x, 0, d.y); g.rotation.y = hashf(d.x * 3 + d.y) * 6.28;
-    if (d.gas) {
-      const m = new THREE.Mesh(gas, yel); m.position.y = 0.62; m.castShadow = true; g.add(m);
-      const c = new THREE.Mesh(cap, yel); c.position.y = 1.25; g.add(c);
-      const v = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.1), dark); v.position.y = 1.62; g.add(v);
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.12, 10), wh); st.position.y = 0.9; g.add(st);
-      const o = new THREE.Mesh(gas, V3.inkMat); o.position.y = 0.62; o.scale.set(1.08, 1.02, 1.08); g.add(o);
-    } else {
-      const m = new THREE.Mesh(body, red); m.position.y = 0.5; m.castShadow = true; g.add(m);
-      for (const y of [0.33, 0.67]) { const b = new THREE.Mesh(band, dark); b.position.y = y; g.add(b); }
-      const yb = new THREE.Mesh(new THREE.CylinderGeometry(0.425, 0.425, 0.14, 12), yel); yb.position.y = 0.5; g.add(yb);
-      const l = new THREE.Mesh(lid, dark); l.position.y = 1.01; g.add(l);
-      const o = new THREE.Mesh(body, V3.inkMat); o.position.y = 0.5; o.scale.set(1.07, 1.03, 1.07); g.add(o);
-    }
+    const m = new THREE.Mesh(d.gas ? gasGeo : drumGeo, mat); m.castShadow = true; g.add(m);
+    const o = new THREE.Mesh(d.gas ? gas : body, V3.inkMat);
+    if (d.gas) { o.position.y = 0.62; o.scale.set(1.08, 1.02, 1.08); } else { o.position.y = 0.5; o.scale.set(1.07, 1.03, 1.07); }
+    g.add(o);
     W.add(g); V3.feat.drums.set(d, g);
   }
 }

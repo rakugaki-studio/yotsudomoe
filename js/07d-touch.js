@@ -3,7 +3,6 @@
 // ・視点の速さ（感度）と加速：指をすばやく動かしたときだけ大きく回る（touchLook）
 // ・「撃つ」「サブ」を押した指をそのまま滑らせると視点も動く（07-input.js の btnLook）
 // ・エイムアシストの強さ（切／ふつう＝PCと同じ／強め）。強めは射手の直射弾・炸裂弾にも弱めに効く（assistTarget）
-// ・ステップはスティックをすばやく弾く（ボタンにもできる）
 // ・「ギア」の帯：上下にスワイプでメインを、左右でサブを切りかえる（タップは次のメイン）
 // ・ボタンの位置と大きさを指で動かして、端末に保存する（横持ち・縦持ちで別。一時停止の画面から）
 const TCH_KEY = 'yotsudomoe_touch';
@@ -32,7 +31,7 @@ function gearCycle(side, dir) {
   for (let k = 1; k < n + 1; k++) {
     const j = (((i < 0 ? (dir > 0 ? -1 : 0) : i) + dir * k) % n + n) % n;
     if (j === i || !sl[j] || !u.canUse(side, sl[j])) continue;
-    const r = activate(u, side, j); toast(r || (side === 'm' ? 'メイン：' : 'サブ：') + GEARS[sl[j]].nm); return;
+    const r = pickGear(u, side, j); toast(r || (side === 'm' ? 'メイン：' : 'サブ：') + GEARS[sl[j]].nm); return;
   }
 }
 const GSW = {};   // 「ギア」の帯を押している指
@@ -115,6 +114,7 @@ addEventListener('popstate', () => {
   else if (rb && rb.classList.contains('big')) rb.classList.remove('big');
   else if (vis('how')) document.getElementById('how').classList.add('hide');
   else if (vis('gearPick')) closePicker();
+  else if (vis('topt')) document.getElementById('topt').classList.add('hide');
   else if (S && !S.over && vis('pause')) setPause(false);
   else if (S && !S.over && vis('hud')) setPause(true);
   else if (vis('result') && document.getElementById('toTitle')) document.getElementById('toTitle').click();
@@ -127,7 +127,6 @@ backArm();
 const TCH_SEGS = [
   ['accel', '加速', [[0, '切'], [1, '弱'], [2, '強']]],
   ['assist', 'エイムアシスト', [[0, '切'], [1, 'ふつう'], [2, '強め']]],
-  ['flick', 'ステップ', [[1, 'スティックをはじく'], [0, 'ボタン']]],
 ];
 function tchPanel(inGame) {
   const val = k => k === 'flick' ? (TCH.flick ? 1 : 0) : TCH[k];

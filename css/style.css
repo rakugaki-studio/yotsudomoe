@@ -22,6 +22,19 @@ button { font: inherit; }
 #clock span { font-size: 10px; color: var(--tx2); }
 #clock span em { font-style: normal; color: var(--red); font-weight: 700; }
 #scores { display: flex; }
+/* 討伐：残響のエーテル（得点板の下）。減った分は少しおくれて追いかける */
+#bossBar { top: 74px; left: 50%; transform: translateX(-50%); width: min(420px, 72vw); background: var(--pn); border: 1px solid var(--ln); border-left: 3px solid #7a4fae; padding: 4px 10px 6px; }   /* 討伐の敵の体力は紫と黒（2026-12-21） */
+#bossBar.hide { display: none; }
+.bbHd { display: flex; align-items: baseline; gap: 8px; font-size: 11px; color: var(--tx2); }
+.bbHd b { font-size: 15px; color: var(--tx); letter-spacing: .2em; }
+.bbHd em { font-style: normal; font-size: 10px; color: #ece4f4; background: #4b2d6e; padding: 0 6px; letter-spacing: .1em; }
+.bbHd em:empty { display: none; }
+.bbHd span { margin-left: auto; font-variant-numeric: tabular-nums; }
+.bbTr { position: relative; height: 8px; margin-top: 3px; background: #07050a; box-shadow: inset 0 0 0 1px #2c2138; overflow: hidden; }
+.bbTr i { position: absolute; left: 0; top: 0; bottom: 0; }
+.bbTr .lag { background: #c9b6e0; opacity: .55; transition: width .6s ease-out .25s; }
+.bbTr .now { background: #7a4fae; }
+.bbTr u { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #ece4f4; opacity: .6; }
 .sc { position: relative; padding: 4px 12px 5px 14px; min-width: 76px; border-right: 1px solid var(--ln); display: grid; grid-template-columns: auto auto; column-gap: 8px; align-items: center; }
 .sc:last-child { border-right: 0; }
 .sc::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--c); }
@@ -95,11 +108,36 @@ button { font: inherit; }
 #warnEdge { inset: 0; opacity: 0; box-shadow: inset 0 0 90px 10px rgba(208,72,52,.55); }
 #warnEdge.on { animation: edgePulse 1.1s ease-in-out infinite; }
 @keyframes edgePulse { 0%, 100% { opacity: .25; } 50% { opacity: .8; } }
+/* 撃たれた瞬間：撃ってきた向きの画面のふちだけ赤く光って消える（--hx/--hy は 06c-post.js の postHurt） */
+#hitEdge { inset: 0; opacity: 0; --hx: 50%; --hy: 50%; --hk: .6;
+  background: radial-gradient(ellipse 70% 70% at var(--hx) var(--hy), rgba(214,64,44,.75), rgba(214,64,44,0) 62%); }
+#hitEdge.on { animation: hitFlash .42s ease-out forwards; }
+@keyframes hitFlash { 0% { opacity: var(--hk); } 100% { opacity: 0; } }
 /* 撃破の判（大きな漢字） */
 #stamp { left: 50%; top: 58%; transform: translate(-50%, -50%); opacity: 0; font-size: 58px; font-weight: 900; letter-spacing: .1em; color: #f2efe6; padding: 0 16px; border: 3px solid currentColor; text-shadow: 0 2px 0 rgba(0,0,0,.35); }
 #stamp.on { animation: stampIn 1.7s ease-out forwards; }
 #stamp small { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 6px; font-size: 13px; letter-spacing: .25em; font-weight: 700; white-space: nowrap; color: var(--tx); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 @keyframes stampIn { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.9) rotate(-6deg); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(.94) rotate(-6deg); } 20% { transform: translate(-50%, -50%) scale(1) rotate(-6deg); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1) rotate(-6deg); } }
+/* 鍔迫り合いの押しぐあい（03c-lock.js lockHud）。まん中から自分の側（右）へのびれば押している */
+#lockBar { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); width: 260px; padding: 6px 10px 7px; display: none; text-align: center; pointer-events: none;
+  background: rgba(10,16,22,.72); border: 1px solid rgba(255,255,255,.16); color: #f2efe6; }
+#lockBar.on { display: block; }
+#lockBar .lbT { font-size: 13px; font-weight: 800; letter-spacing: .3em; }
+#lockBar .lbG { position: relative; height: 8px; margin: 5px 0 4px; background: rgba(255,255,255,.12); }
+#lockBar .lbG::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: rgba(255,255,255,.5); }
+#lockBar .lbG i { position: absolute; top: 0; bottom: 0; background: #d9dde2; }
+#lockBar.win .lbG i { background: #ffd27a; }
+#lockBar.lose .lbG i { background: #d04834; }
+#lockBar .lbG b { position: absolute; top: -4px; width: 4px; height: 16px; margin-left: -2px; background: #fff; }
+#lockBar .lbH { font-size: 11px; opacity: .75; }
+body.touch #lockBar { top: 56%; width: 200px; padding: 4px 8px 5px; }
+
+/* PC：HUD の板はすりガラス（うしろの街をぼかして透かす）。スマホは重くなるので今までどおり不透明 */
+body:not(.touch) { --pnG: rgba(16,20,25,.66); }
+body:not(.touch) :is(#top, #status, #camCap, #banner, .sl:not(.on), .srow .side, #oplog p, #oplog h4, #booth p, #booth h4) {
+  background-color: var(--pnG); -webkit-backdrop-filter: blur(7px) saturate(1.15); backdrop-filter: blur(7px) saturate(1.15); }
+body:not(.touch) :is(#top, #status, #radarBox) { box-shadow: 0 6px 18px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06); }
+body:not(.touch) #radarBox { background: rgba(10,22,24,.74); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 
 /* 観戦のカメラの札 */
 #camCap { top: 120px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: var(--pn); padding: 4px 12px 4px 0; font-size: 13px; }
@@ -121,6 +159,7 @@ button { font: inherit; }
 .srow { display: flex; gap: 3px; align-items: stretch; }
 .srow .side { width: 54px; background: var(--pn); border-left: 3px solid var(--tx2); color: var(--tx); font-size: 12px; font-weight: 700; padding: 4px 6px; display: flex; flex-direction: column; justify-content: center; }
 .srow .side small { font-size: 9px; font-weight: 400; color: var(--tx2); }
+.srow.wh .side { border-left-color: #ffd27a; color: #ffd27a; }   /* PC：いまホイールで切りかえる手（Shift で入れかえ） */
 .sl { position: relative; width: 96px; background: var(--pn); border: 1px solid var(--ln); padding: 3px 6px 5px; cursor: pointer; overflow: hidden; }
 .sl i { font-style: normal; font-size: 10px; color: var(--tx2); }
 .sl b { display: block; font-size: 13px; white-space: nowrap; }
@@ -138,6 +177,10 @@ button { font: inherit; }
 #spec span { color: var(--tx2); letter-spacing: .15em; }
 #spec b { cursor: pointer; font-weight: 400; }
 #spec b.on { background: var(--tx); color: #12161a; font-weight: 700; }
+/* オンライン：ホストの画面が止まった・通信が不安定 */
+#netWait { top: 38%; left: 50%; transform: translateX(-50%); background: var(--pn); border: 1px solid var(--ln); border-left: 3px solid var(--acc); padding: 10px 18px; font-size: 15px; letter-spacing: .05em; }
+#netBad { top: 58px; left: 50%; transform: translateX(-50%); background: var(--pn); border: 1px solid var(--ln); color: var(--acc); font-size: 11px; padding: 2px 8px; letter-spacing: .12em; }
+.res .go .netnote { flex-basis: 100%; margin: 0 0 6px; font-size: 13px; color: var(--tx2); text-align: center; }
 #keys { right: 10px; bottom: 10px; font-size: 11px; color: var(--tx2); background: var(--pn); padding: 5px 8px; max-width: 300px; display: flex; flex-wrap: wrap; gap: 3px 10px; justify-content: flex-end; }
 #keys span { white-space: nowrap; }
 #keys b { display: inline-block; color: var(--tx); border: 1px solid var(--ln); padding: 0 4px; margin-right: 4px; font-weight: 700; font-size: 10px; line-height: 15px; }
@@ -149,16 +192,25 @@ button { font: inherit; }
 #touchUi [data-t="sub"] { right: 118px; bottom: 170px; }
 #touchUi [data-t="zoom"] { right: 190px; bottom: 170px; }
 #touchUi [data-t="optm"] { right: 118px; bottom: 242px; }
-#touchUi [data-t="step"] { right: 30px; bottom: 256px; }
 #touchUi [data-t="bail"] { right: 174px; bottom: 242px; font-size: 12px; }
 #touchUi [data-t="route"] { right: 190px; bottom: 314px; width: 54px; height: 54px; font-size: 12px; border-color: #7be3a0; }
 #touchUi [data-t="route"].hide { display: none; }
 #touchUi [data-t="split"] { right: 118px; bottom: 314px; width: 54px; height: 54px; font-size: 12px; }
 #touchUi [data-t="jump"] { right: 30px; bottom: 328px; font-size: 12px; border-color: var(--acc); }
 #touchUi [data-t="stance"] { right: 30px; bottom: 402px; width: 54px; height: 54px; font-size: 12px; }
+#touchUi [data-t="guard"] { right: 190px; bottom: 242px; width: 54px; height: 54px; font-size: 12px; border-color: #e8d49a; }
 #touchUi [data-t="gear"] { right: 190px; bottom: 386px; width: 54px; height: 54px; font-size: 12px; border-style: dashed; }
-#touchUi [data-t="pause"] { right: 142px; top: 64px; width: 42px; height: 42px; font-size: 11px; }
-body.touch #touchUi [data-t="bail"] { right: 4px; bottom: auto; top: 206px; width: 46px; height: 46px; font-size: 11px; }
+#touchUi [data-t="pause"] { right: 56px; top: 238px; width: 42px; height: 42px; font-size: 11px; }
+#touchUi [data-t="follow"] { right: 118px; bottom: 386px; width: 54px; height: 54px; font-size: 12px; }
+#touchUi [data-t="follow"].on { border: 2px solid var(--acc); color: var(--acc); }
+/* NPC への指示：「指示」を押すと3つの札が出る（4秒でしまう）。いま出している指示の札はふちを琥珀に */
+#touchUi [data-t="order"] { right: 118px; bottom: 458px; width: 54px; height: 54px; font-size: 12px; }
+#touchUi [data-t="order"].hide, #ordPop.hide { display: none; }
+#ordPop { top: 56%; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: auto; }
+#ordPop button { min-width: 76px; padding: 6px 8px; font-size: 12px; line-height: 1.35; font-weight: 700; color: var(--tx); background: rgba(18,22,27,.85); border: 1px solid #56616b; border-top: 2px solid var(--tx2); }
+#ordPop button.on, #touchUi [data-t="order"].on { border-color: var(--acc); color: var(--acc); }
+@media (orientation: landscape) { body.touch #touchUi [data-t="follow"] { right: 262px; bottom: 170px; } }   /* 横長の大きい画面：右上は作戦図にかかるので「拡大」の左へ（スマホ横持ちは下の決まり） */
+body.touch #touchUi [data-t="bail"] { right: 4px; bottom: auto; top: 238px; width: 46px; height: 46px; font-size: 11px; }
 #tStick { position: absolute; left: 18px; bottom: 170px; width: 110px; height: 110px; border: 1px dashed rgba(228,231,226,.5); border-radius: 50%; }
 #tStick i { position: absolute; left: 35px; top: 35px; width: 40px; height: 40px; border-radius: 50%; background: rgba(228,231,226,.6); }
 body.touch #keys { display: none; }
@@ -171,19 +223,32 @@ body.touch .sc b { font-size: 10px; }
 body.touch .sc span { font-size: 19px; }
 body.touch .sc i u { width: 6px; }
 body.touch .sc.me b::after { content: none; }
-body.touch #radarBox { top: 64px; width: 132px; padding: 2px; }
+body.touch #radarBox { top: 64px; width: 164px; padding: 2px; }
 body.touch #radarBox.big { top: 50%; right: 50%; width: min(80vh, 92vw); padding: 3px; }
 body.touch #radarCap { display: none; }
-body.touch #status { bottom: auto; top: 64px; left: 4px; transform: scale(.72); transform-origin: left top; }
-body.touch #booth { top: 172px; left: 4px; width: calc(100% - 148px); }
+/* スマホ：体とエーテルは下のギアの枠のすぐ上に、横長で大きく */
+body.touch #status { top: auto; bottom: 96px; left: 50%; transform: translateX(-50%); padding: 3px 10px 4px 6px; gap: 8px; align-items: center; background: rgba(18,22,27,.78); }
+body.touch #bodyCv { width: 34px; height: 47px; }
+body.touch #stTxt { min-width: 210px; font-size: 10px; line-height: 1.3; }
+body.touch #stTxt .tr b { font-size: 24px; line-height: 1; }
+body.touch #stTxt .tr small { font-size: 11px; }
+body.touch #stTxt .bar { height: 8px; margin: 2px 0 3px; }
+body.touch #booth { top: 64px; left: 4px; width: calc(100% - 180px); }
 body.touch #booth h4 small { display: none; }
 body.touch #booth p { font-size: 11px; padding: 3px 6px; }
 body.touch #booth p:not(.now) { display: none; }
-body.touch #oplog { top: auto; bottom: 402px; right: 4px; width: 62vw; }
+/* スマホ：残響のバーは実況の場所に出す（残響がいるあいだ実況はかくす） */
+body.touch #bossBar { top: 48px; left: 4px; transform: none; width: calc(100% - 180px); padding: 2px 6px 4px; }
+body.touch .bbHd b { font-size: 12px; }
+body.touch .bbTr { height: 6px; margin-top: 2px; }
+body.touch.bossOn #booth { display: none; }
+body.touch #locCap { top: 210px; }
+body.touch #oplog { top: 128px; bottom: auto; left: 4px; right: auto; width: calc(100% - 180px); }
+body.touch #oplog p:nth-last-of-type(n+3) { display: none; }
 body.touch #oplog h4 { display: none; }
 body.touch #oplog p { font-size: 11px; }
 body.touch .sl { width: 72px; }
-body.touch #spec { top: 64px; left: 4px; transform: none; flex-wrap: wrap; width: calc(100% - 148px); }
+body.touch #spec { top: 64px; left: 4px; transform: none; flex-wrap: wrap; width: calc(100% - 180px); }
 body.touch #camCap { top: 100px; left: 4px; transform: none; }
 body.touch #banner b, body.touch #banner span { font-size: 15px; padding: 6px 8px; }
 body.touch #banner em { font-size: 14px; padding: 6px 8px; }
@@ -212,19 +277,25 @@ body.touch .lbl b { font-size: 9px; line-height: 13px; }
   body.touch .sc b { font-size: 8px; }
   body.touch .sc span { font-size: 14px; }
   body.touch .sc i u.f { width: 11px; height: 11px; margin-top: 1px; }
-  body.touch #radarBox { top: 2px; right: 2px; width: 84px; padding: 1px; }
-  body.touch #radarBox.big { top: 50%; right: 50%; width: min(82vh, 70vw); }
-  body.touch #status { top: 2px; left: 2px; transform: scale(.48); padding: 4px 6px; }
+  body.touch #radarBox { top: 2px; right: 2px; width: 112px; padding: 1px; }
+  body.touch #radarBox.big { top: 50%; right: 50%; width: min(94vh, 76vw); }
+  /* エーテル表示はギアのボタンのすぐ左。せまい画面ではギアの枠の上に乗せる */
+  body.touch #status { left: auto; right: 236px; transform: none; bottom: 70px; padding: 2px 8px 3px 5px; }
+  body.touch #stTxt { min-width: 176px; }
+  body.touch #bodyCv { width: 30px; height: 42px; }
   body.touch #booth { top: 34px; left: 50%; transform: translateX(-50%); width: auto; max-width: 46vw; opacity: .85; }
+  body.touch #bossBar { top: 32px; left: 50%; transform: translateX(-50%); width: 40vw; padding: 1px 6px 3px; }
+  body.touch .bbHd { font-size: 9px; } body.touch .bbHd b { font-size: 10px; }
+  body.touch .bbTr { height: 4px; margin-top: 1px; }
   body.touch #booth h4 { display: none; }
   body.touch #booth p { font-size: 9.5px; padding: 1px 6px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
   body.touch #booth p b { display: inline-block; margin-right: 5px; padding: 0 4px; font-size: 9px; }
-  body.touch #oplog { top: 72px; bottom: auto; left: 2px; right: auto; width: 29vw; max-width: 240px; opacity: .9; }
+  body.touch #oplog { top: 4px; bottom: auto; left: 2px; right: auto; width: calc(50vw - 170px); max-width: 240px; opacity: .9; }
   body.touch #oplog p { font-size: 9.5px; padding: 1px 5px; line-height: 1.3; }
   body.touch #oplog p:nth-last-of-type(n+3) { display: none; }
-  body.touch #locCap { top: 150px; left: 4px; }
+  body.touch #locCap { top: 90px; left: 4px; }
   body.touch #locCap b { font-size: 13px; } body.touch #locCap small, body.touch #locCap span { font-size: 9px; }
-  body.touch #slots { bottom: 4px; gap: 2px; left: 43%; }
+  body.touch #slots { bottom: 4px; gap: 2px; left: 118px; transform: none; }
   body.touch .srow { gap: 2px; }
   body.touch .srow .side { width: 34px; font-size: 9px; padding: 1px 3px; white-space: nowrap; }
   body.touch .srow .side small { display: none; }
@@ -239,19 +310,26 @@ body.touch .lbl b { font-size: 9px; line-height: 13px; }
   body.touch #touchUi [data-t="sub"] { right: 136px; bottom: 22px; width: 50px; height: 50px; }
   body.touch #touchUi [data-t="optm"] { right: 132px; bottom: 80px; }
   body.touch #touchUi [data-t="jump"] { right: 66px; bottom: 104px; width: 50px; height: 50px; }
-  body.touch #touchUi [data-t="step"] { right: 122px; bottom: 132px; }
   body.touch #touchUi [data-t="zoom"] { right: 186px; bottom: 116px; width: 42px; height: 42px; }
-  body.touch #touchUi [data-t="bail"] { right: 90px; top: 46px; bottom: auto; width: 38px; height: 38px; font-size: 10px; }
-  body.touch #touchUi [data-t="pause"] { right: 90px; top: 4px; width: 38px; height: 38px; font-size: 10px; }
+  body.touch #touchUi [data-t="bail"] { right: 118px; top: 46px; bottom: auto; width: 38px; height: 38px; font-size: 10px; }
+  body.touch #touchUi [data-t="pause"] { right: 118px; top: 4px; width: 38px; height: 38px; font-size: 10px; }
   body.touch #touchUi [data-t="gear"] { right: 192px; bottom: 26px; width: 38px; height: 70px; border-radius: 19px; font-size: 10px; }
-  body.touch #touchUi [data-t="stance"] { right: 234px; bottom: 112px; width: 40px; height: 40px; font-size: 10px; }
+  body.touch #touchUi [data-t="stance"] { right: 228px; bottom: 160px; width: 40px; height: 40px; font-size: 10px; }
+  body.touch #touchUi [data-t="guard"] { right: 228px; bottom: 208px; width: 40px; height: 40px; font-size: 10px; }
   body.touch #touchUi [data-t="split"] { right: 172px; bottom: 164px; width: 40px; height: 40px; font-size: 10px; }
   body.touch #touchUi [data-t="route"] { right: 70px; bottom: 162px; width: 40px; height: 40px; font-size: 10px; }
+  body.touch #touchUi [data-t="follow"] { right: 120px; bottom: 136px; width: 40px; height: 40px; font-size: 10px; }
+  body.touch #touchUi [data-t="order"] { right: auto; left: 34px; bottom: 116px; width: 40px; height: 40px; font-size: 10px; }   /* スティックの上 */
+  body.touch #ordPop { top: auto; bottom: 100px; left: 82px; transform: none; flex-direction: column; gap: 3px; }   /* 「指示」の右にたてにならべる（照準をふさがない） */
+  body.touch #ordPop button { min-width: 64px; padding: 3px 6px; font-size: 10px; line-height: 1.25; }
   body.touch #spec { top: 40px; left: 50%; transform: translateX(-50%); width: auto; max-width: 70vw; }
   body.touch #camCap { top: 74px; left: 50%; transform: translateX(-50%); }
   body.touch #toast { top: 30%; }
   body.touch #banner { top: 52px; }
   body.touch #sysMsg { top: 26%; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 820px) {
+  body.touch #status { bottom: 22px; }
 }
 
 /* ===== 画面（タイトル・結果）===== */
@@ -301,6 +379,9 @@ body.touch .lbl b { font-size: 9px; line-height: 13px; }
 .sndMute.off, .sndVoice.off { background: #151a20; color: var(--tx2); border-color: var(--ln); }
 .sheet.small .sndp { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--ln); flex-direction: column; align-items: stretch; }
 .sheet.small .sndp label { justify-content: space-between; }
+.sndVsel { background: #091625; border: 1px solid var(--ln); color: var(--tx); font-size: 12px; padding: 4px 8px; min-width: 0; max-width: 100%; flex: auto; cursor: pointer; }
+.sndVhint { margin: 0; font-size: 11px; line-height: 1.6; color: var(--tx2); flex-basis: 100%; }
+.sheet.small .sndp .sndVhint { grid-column: 1 / -1; }
 .roles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .role { border: 1px solid var(--ln); border-left: 3px solid var(--ln); padding: 7px 10px; cursor: pointer; background: #151a20; }
 .role b { display: block; font-size: 14px; }
@@ -318,6 +399,36 @@ body.touch .lbl b { font-size: 9px; line-height: 13px; }
 .slot small { font-size: 9px; color: var(--acc); letter-spacing: 1px; }
 .slot.empty b { grid-column: 1 / 3; color: #59636c; font-weight: 400; padding: 8px 0; }
 .gdesc { min-height: 2.6em; color: var(--tx2); }
+/* タイトル：モード・試合の設定のまとめ・役割とマイセット */
+#topt { background-color: rgba(10,12,15,.86); z-index: 5; }
+.ttl .th h1 { font-size: 56px; }
+.modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+.modes b { padding: 10px 0; text-align: center; font-size: 15px; }
+.modes b.on { background: var(--acc); border-color: var(--acc); color: #12161a; }
+.ttl .mnote { margin: 6px 0 0; font-size: 12px; color: var(--tx2); line-height: 1.6; }
+.msum { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 7px 8px 7px 12px; background: #151a20; border: 1px solid var(--ln); border-left: 3px solid var(--tx2); }
+.msum span { flex: 1; font-size: 13px; color: var(--tx); }
+.msum span i { font-style: normal; color: #59636c; margin: 0 3px; }
+.msum span em { font-style: normal; white-space: nowrap; }
+.tbtn { border: 1px solid var(--ln); background: #1b2128; color: var(--tx); padding: 5px 12px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.tbtn:hover { border-color: var(--acc); }
+#mcfg { padding: 4px 12px 8px; border: 1px solid var(--ln); border-top: 0; background: #12171c; }
+.prow { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.prow > label { width: 76px; flex: none; font-size: 12px; font-weight: 700; color: var(--tx2); }
+.chips { display: flex; flex-wrap: wrap; gap: 3px; flex: 1; align-items: center; }
+.chip { border: 1px solid var(--ln); background: #151a20; color: var(--tx2); padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+.chip:hover { border-color: var(--acc); }
+.chip.on { background: var(--tx); color: #12161a; border-color: var(--tx); font-weight: 700; }
+.chip.base { border-color: var(--tx2); color: var(--tx); }
+.chip small { font-size: 10px; margin-left: 7px; opacity: .7; font-variant-numeric: tabular-nums; }
+.chip.act { color: var(--acc); border-color: #5b4b27; font-size: 12px; }
+.chip.act.warn { color: #e07a62; border-color: #e07a62; }
+.chip.add { border-style: dashed; color: var(--tx); font-size: 12px; }
+.chips .none { font-size: 12px; color: #59636c; margin-right: 6px; }
+.ttl .rdesc { font-size: 12px; color: var(--tx2); margin: -2px 0 6px 86px; line-height: 1.6; }
+.setEd { display: flex; gap: 3px; margin: 0 0 6px 86px; }
+.setEd input { background: #0f1317; border: 1px solid var(--acc); color: var(--tx); padding: 5px 8px; font: inherit; font-size: 13px; width: 200px; outline: none; }
+.go button.sp { margin-left: auto; font-size: 13px; }
 /* コストのめもり */
 .cost { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; }
 .cost > span { font-size: 12px; font-weight: 700; color: var(--tx2); letter-spacing: .1em; }
@@ -358,6 +469,7 @@ body.touch .lbl b { font-size: 9px; line-height: 13px; }
 .go button { border: 1px solid var(--ln); background: #151a20; padding: 9px 20px; font-size: 15px; cursor: pointer; color: var(--tx); }
 .go button.main { background: var(--tx); color: #12161a; border-color: var(--tx); font-weight: 700; padding: 9px 40px; font-size: 17px; }
 .go button:hover { outline: 1px solid var(--acc); outline-offset: 2px; }
+#pFol.on { border-color: var(--acc); color: var(--acc); }   /* 一時停止の「視線誘導：オン」 */
 table { border-collapse: collapse; width: 100%; font-size: 13px; margin: 6px 0 10px; }
 th, td { border-bottom: 1px solid var(--ln); padding: 5px 8px; text-align: left; }
 th { color: var(--tx2); font-weight: 700; font-size: 11px; letter-spacing: .1em; border-bottom: 1px solid var(--tx2); }
@@ -375,7 +487,13 @@ tr.me td { font-weight: 700; background: rgba(228,231,226,.07); }
 .review p.a b { border-color: var(--acc); color: var(--acc); }
 
 @media (max-width: 640px) {
-  .th h1 { font-size: 44px; }
+  .th h1, .ttl .th h1 { font-size: 44px; }
+  .prow { flex-wrap: wrap; gap: 4px; }
+  .prow > label { width: 100%; }
+  .ttl .rdesc, .setEd { margin-left: 0; }
+  .setEd input { flex: 1; width: auto; min-width: 0; }
+  .msum { flex-wrap: wrap; }
+  .go button.sp { margin-left: 0; }
   .roles { grid-template-columns: repeat(2, 1fr); }
   .stamp { display: none; }
   .sheet { padding: 18px 14px; }
@@ -401,6 +519,10 @@ body.cine #cine i { height: 9vh; }
 .lbl i { display: block; width: 44px; height: 3px; margin: 2px auto 0; background: rgba(0,0,0,.55); }
 .lbl s { display: block; height: 100%; background: var(--c); text-decoration: none; }
 .lbl.shared b { background: rgba(15,18,22,.5); border-left-style: dashed; color: #d6dad5; }
+/* 討伐の敵：名前は黒地に紫のふち、体力は黒いみぞに紫（2026-12-21 ユーザー「敵の hp 周りの色は紫か黒に」） */
+.lbl.mon b { background: rgba(8,5,12,.9); border-left-color: #7a4fae; color: #ece4f4; }
+.lbl.mon i { width: 52px; height: 4px; background: #050307; box-shadow: 0 0 0 1px #2c2138; }
+.lbl.mon s { background: #8f63c4; }
 .mk.radar { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
 .mk.radar::before { content: ''; position: absolute; inset: 0; border: 2.5px solid var(--c); transform: rotate(45deg); background: rgba(0,0,0,.2); }
 .mk.radar.ping::after { content: ''; position: absolute; inset: -10px; border: 2px solid var(--c); border-radius: 50%; opacity: .7; }
@@ -415,6 +537,10 @@ body.cine #cine i { height: 9vh; }
 #scope .lens { position: absolute; left: 50%; top: 50%; width: min(94vh, 94vw); height: min(94vh, 94vw); transform: translate(-50%, -50%); border-radius: 50%;
   box-shadow: 0 0 0 200vmax #050607, inset 0 0 60px 26px rgba(0,0,0,.88), inset 0 0 0 3px #000; }
 #scope svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* レンズのかすかな反射（左上にうすい弧）とふちの色のにじみ */
+#scope .lens::after { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 30% 24%, rgba(190,215,240,.09), rgba(190,215,240,0) 26%),
+              radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 86%, rgba(90,120,170,.16) 95%, rgba(0,0,0,0) 100%); }
 #scope .ring { fill: none; stroke: #0b0d0f; stroke-width: 6; }
 #scope .post { stroke: #0b0d0f; stroke-width: 11; }
 #scope .thin { stroke: #0b0d0f; stroke-width: 2.2; fill: none; }
@@ -464,3 +590,104 @@ body.tedit #slots, body.tedit #oplog, body.tedit #booth { opacity: .3; }/* 大�
 body.tsolo #hud { background: #1a2027; }
 body.tsolo #hud > *:not(#touchUi) { display: none !important; }
 body.tsolo #touchUi::after { content: '試合の画面のボタンの位置です（横持ち・縦持ちで別々に保存）'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 12px; color: var(--tx2); white-space: nowrap; }
+/* 読み込み画面：試合の準備が終わるまで（作戦室のモニター風。細い線と青緑の進み具合だけ） */
+#loading { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: var(--bg); cursor: progress; }
+#loading .ld { width: min(380px, 82vw); }
+#loading small { display: block; font-size: 11px; letter-spacing: .4em; color: var(--op); border-bottom: 1px solid var(--op2); padding-bottom: 4px; }
+#loading b { display: block; font-size: 22px; letter-spacing: .12em; margin: 10px 0 14px; }
+#loading b em { font-style: normal; font-size: 14px; color: var(--tx2); margin-left: .8em; letter-spacing: .1em; }
+#loading .bar { height: 2px; background: var(--ln); }
+#loading .bar i { display: block; height: 100%; width: 4%; background: var(--op); transition: width .25s ease-out; }
+#loading span { display: block; margin-top: 8px; font-size: 12px; color: var(--tx2); letter-spacing: .1em; }#loading .bar { position: relative; overflow: hidden; }
+#loading .bar::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 28%; background: linear-gradient(90deg, transparent, rgba(228,231,226,.55), transparent); animation: ldScan 1.3s linear infinite; }   /* 重い仕事で画面が止まっていても動いて見える（transform は別の流れで動く） */
+@keyframes ldScan { from { transform: translateX(-100%); } to { transform: translateX(360%); } }
+/* 開始の転送のあいだは、システムの文字だけ出して、ほかの画面の札は隠す */
+#hud.warp > *:not(#sysMsg) { opacity: 0 !important; pointer-events: none; }
+/* ===== オンライン：タイトルの欄・待合室 ===== */
+.onl { margin-top: 12px; padding: 10px 12px; background: #151a20; border: 1px solid var(--ln); border-left: 3px solid var(--acc); }
+.onl input { background: #0f1317; border: 1px solid var(--ln); color: var(--tx); font: inherit; font-size: 14px; padding: 5px 8px; width: 13em; max-width: 100%; }
+.onl #onCode { width: 10em; letter-spacing: .15em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.onl input:focus { outline: 1px solid var(--acc); }
+.onl #onCancel { flex: none; white-space: nowrap; }
+.onl .onMsg { display: flex; align-items: center; gap: 8px; min-height: 1.8em; margin: 6px 0 0 86px; font-size: 12px; color: var(--acc); }
+.lob .lh { border-bottom: 1px solid var(--ln); padding-bottom: 12px; margin-bottom: 12px; }
+.lob .lh h1 { font-family: "BIZ UDPMincho", "Yu Mincho", "Hiragino Mincho ProN", serif; font-size: 40px; letter-spacing: .14em; margin: 0; line-height: 1.15; }
+.lob .lh .live { display: inline-block; font-size: 11px; letter-spacing: .3em; color: var(--acc); border: 1px solid var(--acc); padding: 2px 8px; margin-bottom: 6px; }
+.lob .lh .sub { margin: 4px 0 0; font-size: 13px; color: var(--tx2); }
+.lcode { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lcode label { font-size: 12px; font-weight: 700; color: var(--tx2); }
+.lcode b { font-size: 34px; letter-spacing: .22em; font-variant-numeric: tabular-nums; color: var(--acc); padding: 0 6px; border: 1px solid #5b4b27; background: #151a20; }
+.lob .lnote { font-size: 12px; color: var(--tx2); }
+.lmem { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.lmem li { display: grid; grid-template-columns: 6px 4.5em minmax(0, 1fr) auto; grid-template-areas: "c t n l" "c t r l"; column-gap: 10px; align-items: center; background: #151a20; border: 1px solid var(--ln); padding: 6px 10px 6px 0; }
+.lmem .tc { grid-area: c; align-self: stretch; background: var(--tc, #2a323a); }
+.lmem .tn { grid-area: t; font-size: 12px; color: var(--tc); font-weight: 700; }
+.lmem b { grid-area: n; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lmem .you { font-style: normal; font-size: 10px; color: #12161a; background: var(--acc); padding: 0 5px; margin-left: 6px; vertical-align: 2px; grid-area: n; justify-self: end; }
+.lmem .rl { grid-area: r; font-size: 12px; color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lmem .rl small { margin-left: 6px; color: var(--tx); }
+.lmem .lk { grid-area: l; font-size: 11px; color: var(--grn); text-align: right; white-space: nowrap; }
+.lmem .lk.slow { color: var(--acc); }
+.lmem li.empty b { color: #59636c; font-weight: 400; grid-column: 2 / 4; grid-row: 1 / 3; }
+.lob .lwarn { font-size: 12px; color: var(--acc); margin: 10px 0 0; }
+.lob .lmsg { font-size: 12px; color: var(--tx2); min-height: 1.6em; }
+.lob .lwait { color: var(--tx2); margin: 20px 0; }
+.lob .go button:disabled { opacity: .4; cursor: default; outline: none; }
+.lob .cfg label { width: 90px; }
+@media (max-width: 560px) {
+  .modes b { font-size: 13px; padding: 9px 2px; }
+  .onl .onMsg { margin-left: 0; }
+  .lob .lh h1 { font-size: 30px; }
+  .lcode b { font-size: 26px; }
+  .lmem li { grid-template-columns: 6px minmax(0, 1fr) auto; grid-template-areas: "c n l" "c r r"; }
+  .lmem .tn { display: none; }
+  .lob .cfg label { width: 100%; }
+}
+/* スマホの縦持ち：横向きにしてもらう知らせ（07g-landscape.js） */
+#rotNote { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(6,10,16,.94); color: var(--tx); text-align: center; padding: 24px; }
+#rotNote.hide { display: none; }
+#rotNote .rn { max-width: 300px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+#rotNote svg { width: 96px; height: 96px; }
+#rotNote .ph1 { fill: none; stroke: var(--tx2); stroke-width: 2.5; stroke-dasharray: 4 3; }
+#rotNote .ph2 { fill: rgba(98,211,191,.12); stroke: var(--op); stroke-width: 3; animation: rnTurn 2.2s ease-in-out infinite; transform-origin: 32px 38px; }
+#rotNote .ar { fill: none; stroke: var(--acc); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+#rotNote b { font-size: 18px; letter-spacing: .05em; }
+#rotNote small { font-size: 12px; color: var(--tx2); line-height: 1.6; }
+#rotNote button { margin-top: 10px; background: none; border: 1px solid var(--ln); color: var(--tx2); font: inherit; font-size: 12px; padding: 8px 14px; }
+@keyframes rnTurn { 0%, 30% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0deg); } }
+@media (prefers-reduced-motion: reduce) { #rotNote .ph2 { animation: none; } }
+
+/* ===== コントローラー（07h-pad.js）：えらんでいる物の枠・一時停止の操作の一覧 ===== */
+.padFocus { outline: 2px solid var(--acc) !important; outline-offset: 2px; }
+.padList { grid-column: 1 / -1; margin-top: 14px; border-top: 1px solid var(--ln); padding-top: 10px; font-size: 12px; color: var(--tx2); }
+.padList h3 { margin: 0 0 6px; font-size: 13px; color: var(--tx); font-weight: 700; }
+.padList table { width: 100%; border-collapse: collapse; }
+.padList tbody { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+.padList tr { display: flex; gap: 10px; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,.05); }
+.padList th { min-width: 96px; text-align: left; font-weight: 700; color: var(--tx); white-space: nowrap; }
+.padList td { flex: 1; }
+.padList p { margin: 8px 0; }
+@media (max-width: 640px) { .padList tbody { grid-template-columns: 1fr; } }
+
+/* ===== キー・ボタンの割り当て（07i-keymap.js） ===== */
+#keymap .kmSheet { width: min(980px, 100%); }
+#keymap .kmTabs { margin: 4px 0 12px; }
+#keymap .kmBody { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; max-height: min(62vh, 620px); overflow-y: auto; padding-right: 6px; }
+#keymap section h3 { margin: 10px 0 4px; font-size: 12px; color: var(--tx2); font-weight: 700; letter-spacing: .06em; border-bottom: 1px solid var(--ln); padding-bottom: 3px; }
+#keymap .kmRow { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; color: var(--tx); }
+#keymap .kmRow > span { flex: 1; min-width: 0; }
+#keymap .kmK { width: 104px; padding: 5px 4px; font-size: 12px; background: #151a20; border: 1px solid var(--ln); color: var(--tx); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#keymap .kmRow.pad .kmK { width: 120px; }
+#keymap .kmK:hover { border-color: var(--tx2); }
+#keymap .kmK.cap { border-color: var(--acc); color: var(--acc); }
+#keymap .kmRow input[type=range] { width: 140px; accent-color: var(--acc); }
+#keymap .kmRow em { font-style: normal; width: 30px; color: var(--tx); font-variant-numeric: tabular-nums; }
+#keymap .kmNote { grid-column: 1 / -1; font-size: 12px; color: var(--tx2); line-height: 1.7; margin: 10px 0 0; }
+#keymap .go { margin-top: 12px; }
+.padList h3 .kmOpen { margin-left: 12px; font-size: 11px; padding: 3px 10px; background: none; border: 1px solid var(--ln); color: var(--tx2); cursor: pointer; font-weight: 400; }
+@media (max-width: 760px) { #keymap .kmBody { grid-template-columns: 1fr; } }
+#keymap { background: #030b19c9; backdrop-filter: blur(11px); z-index: 9; padding: clamp(10px,3vh,38px) 12px; }
+#keymap .kmMsg { margin: 0 0 8px; font-size: 12px; color: var(--acc); min-height: 1.4em; }
+
+/* 討伐は実況席を出さない（07b-booth.js castStart が body.noCast） */
+body.noCast #booth { display: none !important; }

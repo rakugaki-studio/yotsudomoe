@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>よつどもえ ― 市街模擬戦</title>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/arena.css">
+<link rel="stylesheet" href="css/interface.css">
+<link rel="icon" href="css/crest.svg" type="image/svg+xml">
 </head>
 <body>
 <canvas id="cv"></canvas>
@@ -24,6 +27,8 @@
     <span class="mag"></span><span class="rng"></span>
   </div></div>
   <div id="warnEdge"></div>
+  <div id="bearing" hidden aria-hidden="true"></div>
+  <div id="impact" hidden aria-hidden="true"><i></i><span></span></div>
   <div id="cross" class="hide"><i></i><span></span></div>
   <div id="locCap"></div>
   <div id="sysMsg"></div>
@@ -33,6 +38,7 @@
     <div id="clock"></div>
     <div id="scores"></div>
   </div>
+  <div id="bossBar" class="hide"><div class="bbHd"><b>残響</b><em></em><span></span></div><div class="bbTr"><i class="lag"></i><i class="now"></i><u></u></div></div>
   <div id="radarBox"><canvas id="radar" width="880" height="880"></canvas><div id="radarCap"></div><b class="rClose">とじる</b></div>
   <div id="oplog"></div>
   <div id="booth"><h4>実況席 <small>実況 早瀬 ／ 解説 黒部</small></h4><div class="lines"></div></div>
@@ -45,46 +51,83 @@
   <div id="slots"></div>
   <div id="toast"></div>
   <div id="spec" class="hide"></div>
+  <div id="netWait" class="hide"></div>
+  <div id="netBad" class="hide">通信が不安定</div>
   <div id="keys"></div>
   <div id="touchUi" class="hide">
     <div id="tStick"><i></i></div>
     <button data-t="fire">撃つ</button>
     <button data-t="sub">サブ</button>
     <button data-t="zoom">拡大</button>
+    <button data-t="follow">追う</button>
     <button data-t="optm">技</button>
-    <button data-t="step">ステップ</button>
     <button data-t="jump">ジャンプ</button>
     <button data-t="split">分割</button>
     <button data-t="route" class="hide">曲げ方</button>
     <button data-t="stance" class="hide">構え</button>
+    <button data-t="guard" class="hide">受け</button>
     <button data-t="bail">離脱</button>
     <button data-t="gear">ギア</button>
     <button data-t="pause">停止</button>
+    <button data-t="order" class="hide">指示</button>
   </div>
+  <div id="ordPop" class="hide"><button data-o="focus">この敵を<br>ねらえ</button><button data-o="follow">ついて<br>来い</button><button data-o="hold">その場で<br>待て</button></div>
 </div>
 
 <div id="title" class="screen"></div>
+<div id="lobby" class="screen hide"></div>
 <div id="gearPick" class="screen hide"></div>
+<div id="topt" class="screen hide"></div>
 <div id="how" class="screen hide"></div>
 <div id="result" class="screen hide"></div>
 <div id="pause" class="screen hide"></div>
+<div id="loading" class="hide"></div>
 
 <script src="lib/three.min.js"></script>
 <script src="js/00-data.js"></script>
 <script src="js/01-map.js"></script>
 <script src="js/01b-features.js"></script>
+<script src="js/01c-river.js"></script>
 <script src="js/02-unit.js"></script>
 <script src="js/03-combat.js"></script>
 <script src="js/03b-composite.js"></script>
+<script src="js/03c-lock.js"></script>
 <script src="js/04-ai.js"></script>
 <script src="js/05-game.js"></script>
 <script src="js/05b-modes.js"></script>
+<script src="js/05c-monster.js"></script>
+<script src="js/06m-unitmodel.js"></script>
+<script src="js/06m-cast.js"></script>
+<script src="js/06m-unpack.js"></script>
+<script src="js/06w-wpnmodel.js"></script>
 <script src="js/06-render.js"></script>
 <script src="js/06b-features.js"></script>
+<script src="js/06c-post.js"></script>
+<script src="js/06d-street.js"></script>
+<script src="js/06e-river.js"></script>
+<script src="js/06g-gait.js"></script>
+<script src="js/06h-district.js"></script>
+<script src="js/06i-squad.js"></script>
+<script src="js/06l-surface.js"></script>
+<script src="js/06l-portrait.js"></script>
+<script src="js/06v-vanguard-data.js"></script>
+<script src="js/06v-vanguard.js"></script>
+<script src="js/06j-arcade.js"></script>
+<script src="js/06k-city.js"></script>
+<script src="js/06o-batch.js"></script>
+<script src="js/06h-monster.js"></script>
 <script src="js/07-input.js"></script>
 <script src="js/07d-touch.js"></script>
+<script src="js/07e-follow.js"></script>
+<script src="js/07g-landscape.js"></script>
+<script src="js/07h-pad.js"></script>
+<script src="js/07i-keymap.js"></script>
 <script src="js/07b-booth.js"></script>
 <script src="js/07c-sound.js"></script>
+<script src="js/07f-art.js"></script>
+<script src="js/06p-studio.js"></script>
 <script src="js/08-ui.js"></script>
+<script src="js/09-net.js"></script>
+<script src="js/09b-netgame.js"></script>
 </body>
 </html>

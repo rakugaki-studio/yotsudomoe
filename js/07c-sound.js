@@ -3,9 +3,9 @@
 // 効果音は場所つき：聞き手（カメラが追う隊員）からの距離で小さく、左右に振り、遠いほど・壁の向こうほどこもる。
 // 環境音（風・雨・虫・施設の空調）と、試合の盛り上がりで変わる BGM。設定は「音」の欄（全体・効果音・BGM・環境音）。
 const SND_KEY = 'yotsudomoe_snd';
-const SND = { ctx: null, vol: { all: 0.8, sfx: 1, bgm: 0.45, amb: 0.6 }, mute: false, voiceOn: true, hold: false, voices: 0, last: {}, mode: '', steps: new Map(), whiz: new WeakSet() };
-try { const o = JSON.parse(localStorage.getItem(SND_KEY) || '{}'); Object.assign(SND.vol, o.vol || {}); SND.mute = !!o.mute; if (o.voice === false) SND.voiceOn = false; } catch (e) {}
-function sndSave() { try { localStorage.setItem(SND_KEY, JSON.stringify({ vol: SND.vol, mute: SND.mute, voice: SND.voiceOn })); } catch (e) {} }
+const SND = { ctx: null, vol: { all: 0.8, sfx: 1, bgm: 0.45, amb: 0.6 }, mute: false, voiceOn: true, voiceName: '', hold: false, voices: 0, last: {}, mode: '', steps: new Map(), whiz: new WeakSet() };
+try { const o = JSON.parse(localStorage.getItem(SND_KEY) || '{}'); Object.assign(SND.vol, o.vol || {}); SND.mute = !!o.mute; if (o.voice === false) SND.voiceOn = false; SND.voiceName = typeof o.vname === 'string' ? o.vname : ''; } catch (e) { SND.voiceName = ''; }
+function sndSave() { try { localStorage.setItem(SND_KEY, JSON.stringify({ vol: SND.vol, mute: SND.mute, voice: SND.voiceOn, vname: SND.voiceName })); } catch (e) {} }
 
 // ---- 音の部品（out の context で作るので、確認用の OfflineAudioContext でも同じ音になる）----
 const sRnd = (a, b) => a + Math.random() * (b - a);
@@ -180,6 +180,18 @@ const SFX = {
     nz(o, t1 + 0.02, 1.1, 0.22, 'bandpass', 1500, 7000, 2, 0.05);
     return 1.9;
   },
+  // 開始の転送：0.55秒かけて高くなるきらめきと風 → 現れる瞬間に、やわらかい「ドン」と2音の澄んだ鳴り
+  warp(o, t) {
+    nz(o, t, 0.5, 0.32, 'bandpass', 700, 5200, 2.2, 0.45);
+    tone(o, 'sine', 380, 1500, t, 0.08, 0.1, 0.48);
+    for (let i = 0; i < 6; i++) tone(o, 'sine', 2200 + i * 380 + sRnd(-60, 60), null, t + 0.08 * i, 0.06, 0.035);
+    const t1 = t + 0.55;
+    tone(o, 'sine', 170, 90, t1, 0.25, 0.5, 0.004);
+    nz(o, t1, 0.18, 0.35, 'lowpass', 3000, 600, 0.7);
+    tone(o, 'sine', 1568, null, t1 + 0.01, 0.7, 0.07); tone(o, 'sine', 2349, null, t1 + 0.06, 0.8, 0.05);
+    nz(o, t1 + 0.02, 0.6, 0.08, 'highpass', 6000, 9000, 0.7, 0.05);
+    return 1.5;
+  },
   teleOut(o, t) { tone(o, 'sine', 480, 2700, t, 0.12, 0.32); nz(o, t, 0.1, 0.25, 'highpass', 3000, 7000); return 0.25; },
   teleIn(o, t) { tone(o, 'sine', 2700, 480, t, 0.15, 0.28); tone(o, 'sine', 120, 50, t + 0.08, 0.15, 0.35); return 0.3; },
   // 隆壁：地面からせり上がる
@@ -190,6 +202,19 @@ const SFX = {
     return 0.7;
   },
   trap(o, t) { tone(o, 'square', 2100, null, t, 0.025, 0.12); tone(o, 'sine', 900, null, t + 0.06, 0.05, 0.1); return 0.15; },
+  // 糸：点を打つ小さな音／張れたときのはじく音（ピンと張った弦）
+  wpin(o, t, p) {
+    tone(o, 'triangle', 1500, 1300, t, 0.04, 0.12); nz(o, t, 0.03, 0.12, 'highpass', 4000, 4000);
+    if (p && p.set) { tone(o, 'sine', 740, 735, t + 0.03, 0.5, 0.16, 0.002); tone(o, 'sine', 1480, 1470, t + 0.03, 0.3, 0.06, 0.002); }
+    return p && p.set ? 0.6 : 0.1;
+  },
+  // 糸が切れる：張った弦がはじけて、高い音が落ちる
+  wcut(o, t) {
+    nz(o, t, 0.04, 0.4, 'highpass', 3000, 3000);
+    tone(o, 'sawtooth', 1900, 300, t, 0.18, 0.09, 0.002);
+    tone(o, 'sine', 950, 420, t, 0.25, 0.14, 0.002);
+    return 0.3;
+  },
   // 跳板・推進：はずむ板
   pad(o, t) {
     tone(o, 'sine', 160, 560, t, 0.16, 0.5);
@@ -234,16 +259,21 @@ const SFX = {
   },
   // 弾がすぐそばをかすめる
   whiz(o, t) { nz(o, t, 0.16, 1.4, 'bandpass', 4200, 1400, 3, 0.03); tone(o, 'sine', 2600, 1300, t + 0.02, 0.12, 0.05); return 0.25; },
-  // 足音（地面・床・雪・雨でちがう）
+  // 足音（地面・床・雪・雨でちがう）：かかとの低い「ドッ」と、つま先のこすれ。走ると強く（p.k 0 歩き〜1 全力）
   step(o, t, p) {
-    if (p.floor === 'mall') { nz(o, t, 0.035, 0.32, 'bandpass', 2400, 1800, 1.2); tone(o, 'sine', 180, 120, t, 0.03, 0.15); }
-    else if (p.floor === 'snow') nz(o, t, 0.09, 0.26, 'bandpass', 2600, 1200, 0.9, 0.01);
-    else if (p.floor === 'water') { nz(o, t, 0.16, 0.42, 'bandpass', 900, 1600, 0.8, 0.01); nz(o, t, 0.1, 0.22, 'lowpass', 380, 300); tone(o, 'sine', 420, 180, t + 0.02, 0.07, 0.08); }   // 水をはねる
-    else if (p.floor === 'wet') { nz(o, t, 0.07, 0.3, 'bandpass', 1900, 2600, 1.1); nz(o, t, 0.04, 0.2, 'lowpass', 500, 500); }
-    else { nz(o, t, 0.05, 0.32, 'lowpass', sRnd(700, 1100), 400); }
-    return 0.15;
-  },
-  // ギアの起動（自分のときだけ鳴る）：短い2音のチャイム
+    const k = p.k ?? 0.5, a = 0.75 + 0.55 * k, toe = t + 0.035 + 0.03 * (1 - k);
+    if (p.floor === 'mall') {   // かたい床：はっきりした「コツ」と床の鳴り
+      tone(o, 'sine', 150, 85, t, 0.06, 0.42 * a, 0.002); nz(o, t, 0.03, 0.5 * a, 'bandpass', 2600, 1900, 1.3, 0.001);
+      nz(o, toe, 0.025, 0.2 * a, 'highpass', 3500, 3500);
+    } else if (p.floor === 'snow') { nz(o, t, 0.11, 0.5 * a, 'bandpass', 2400, 1100, 0.9, 0.01); tone(o, 'sine', 90, 55, t, 0.07, 0.25 * a); }   // 雪をふむ
+    else if (p.floor === 'water') { nz(o, t, 0.16, 0.55 * a, 'bandpass', 900, 1600, 0.8, 0.01); nz(o, t, 0.1, 0.3 * a, 'lowpass', 380, 300); tone(o, 'sine', 420, 180, t + 0.02, 0.07, 0.1 * a); }   // 水をはねる
+    else if (p.floor === 'wet') { tone(o, 'sine', 100, 55, t, 0.06, 0.45 * a, 0.002); nz(o, t, 0.08, 0.38 * a, 'bandpass', 1900, 2600, 1.1); nz(o, toe, 0.05, 0.2 * a, 'bandpass', 3200, 2600, 1.2); }
+    else {   // 地面（アスファルト）
+      tone(o, 'sine', 105, 52, t, 0.07, 0.5 * a, 0.002); nz(o, t, 0.05, 0.5 * a, 'lowpass', sRnd(1100, 1500), 450, 0.7, 0.001);
+      nz(o, toe, 0.04, 0.2 * a, 'bandpass', sRnd(2600, 3400), 2400, 1.1);
+    }
+    return 0.2;
+  },  // ギアの起動（自分のときだけ鳴る）：短い2音のチャイム
   gearOn(o, t, p) {
     const k = p.kind === 'shield' ? 0.75 : p.kind === 'melee' ? 1.12 : 1;
     nz(o, t, 0.025, 0.12, 'highpass', 4500, 4500);
@@ -261,7 +291,7 @@ const SFX = {
 // 同じ音を続けて鳴らす最短の間（秒）と、聞こえる距離（m）
 const SFX_GAP = { gun: 0.028, spark: 0.025, hit: 0.03, step: 0, shoot: 0.04, whiz: 0.08, shhit: 0.04 };
 const SFX_RANGE = { shoot: 150, gun: 200, snipe: 460, heavy: 560, laser: 260, lob: 150, blast: 460, collapse: 600, bail: 360, power: 500, wall: 140,
-  slash: 90, bigslash: 120, hit: 110, shhit: 120, clang: 130, shbreak: 130, limb: 140, spark: 60, step: 34, jump: 40, hop: 60, land: 50, pad: 80, whiz: 12, lead: 90 };
+  slash: 90, bigslash: 120, hit: 110, shhit: 120, clang: 130, shbreak: 130, limb: 140, spark: 60, step: 46, jump: 40, hop: 60, land: 50, pad: 80, whiz: 12, lead: 90 };
 
 // ---- 聞き手と、場所による聞こえ方 ----
 function sndMe() { return typeof R !== 'undefined' && R.follow && S ? R.follow : null; }
@@ -298,18 +328,42 @@ function sndVoice(sp) {
   const ws = ctx.createGain(); ws.gain.value = sp.wet; last.connect(ws); ws.connect(SND.rev);
   return { in: g, nodes: [g, lp, pn, ws] };
 }
+// 同時に鳴らす音の数。いっぱいのときは、いま鳴っている中でいちばん小さい音をすっと消して、大きい（近い）音をゆずる。
+//  前は「数が多いときは小さい音を鳴らさない」だけで、鳴り終わってからも 0.8 秒数えていたため、撃ち合いでは
+//  足音と連射が枠を埋め、近くの爆発や命中の音まで半分ほど捨てていた（＝途中で音が鳴らなくなる）。
+const VOICE_CAP = 36, VOICE_PER = { step: 8, gun: 12, spark: 6, whiz: 3, hit: 8, shhit: 6 };
+SND.act = [];
+function voiceFree(v) { for (const n of v.nodes) if (n) try { n.disconnect(); } catch (e) {} }
+function voiceKill(v, now) { try { v.in.gain.cancelScheduledValues(now); v.in.gain.setTargetAtTime(0, now, 0.012); } catch (e) {} setTimeout(() => voiceFree(v), 120); }
+function voiceSweep(now) {   // 鳴り終わった音をはずす（毎コマ）
+  const A = SND.act; let j = 0;
+  for (const v of A) { if (v.end > now) A[j++] = v; else voiceFree(v); }
+  A.length = j; SND.voices = j;
+}
 function sndPlay(name, x, y, z, p) {
   p = p || {};
-  const def = SFX[name]; if (!def || SND.voices > 56) return;
+  const def = SFX[name]; if (!def) return;
   const now = SND.ctx.currentTime, key = name + (p.gid || '');
   if (now - (SND.last[key] ?? -9) < (SFX_GAP[name] ?? 0.02)) return;
   const sp = sndSpot(x, y, z, SFX_RANGE[name] || 110);
-  if (!sp || sp.g * (p.vol || 1) < 0.012) return;
+  if (!sp) return;
   if (p.vol) sp.g *= p.vol;
+  if (sp.g < 0.012) return;
+  voiceSweep(now);
+  const A = SND.act, per = VOICE_PER[name];
+  const same = per ? A.filter(v => v.name === name) : null;
+  const pool = same && same.length >= per ? same : A.length >= VOICE_CAP ? A : null;
+  if (pool) {   // いっぱい：いちばん小さい音より大きければ、それを消して鳴らす
+    let q = null; for (const v of pool) if (!q || v.g < q.g) q = v;
+    if (!q || q.g >= sp.g) { SND.drop = (SND.drop || 0) + 1; return; }
+    A.splice(A.indexOf(q), 1); voiceKill(q, now);
+  }
   SND.last[key] = now; SND.count = (SND.count || 0) + 1; (SND.by = SND.by || {})[name] = (SND.by[name] || 0) + 1;
-  const v = sndVoice(sp); SND.voices++; SND.peak = Math.max(SND.peak || 0, SND.voices);
-  const dur = def(v.in, now + 0.004, p) || 0.5;
-  setTimeout(() => { SND.voices--; for (const n of v.nodes) if (n) try { n.disconnect(); } catch (e) {} }, (dur + 0.8) * 1000);
+  const v = sndVoice(sp);
+  let dur = 0.5;
+  try { dur = def(v.in, now + 0.004, p) || 0.5; } catch (e) { voiceFree(v); return; }   // こけても数え残りを作らない
+  v.name = name; v.g = sp.g; v.end = now + 0.004 + dur + 0.2;
+  A.push(v); SND.voices = A.length; SND.peak = Math.max(SND.peak || 0, A.length);
 }
 // 試合の演出（addFx）から呼ばれる
 function sndFx(f) {
@@ -325,9 +379,12 @@ function sndFx(f) {
     case 'shhit': return sndPlay('shhit', f.x, f.y, z, { blade: f.blade, parry: f.parry, gid: f.blade || f.parry ? 'm' : '' });   // 刃で受けたら金属の音
     case 'hit': case 'limb': case 'bail': case 'pad': case 'hop': case 'land': case 'lead': return sndPlay(f.k, f.x, f.y, z);
     case 'tele': return sndPlay(f.arrive ? 'teleIn' : 'teleOut', f.x, f.y, z);
+    case 'warp': return sndPlay('warp', f.x, f.y, z, { gid: f.id });   // gid：同時に何人も転送されても、人ごとに鳴らす
     case 'rise': return sndPlay(f.trap ? 'trap' : 'wall', f.x, f.y, 0.5);
     case 'wbreak': sndPlay('shbreak', f.x, f.y, 2); return sndPlay('land', f.x, f.y, 1);
     case 'spark': return sndPlay('spark', f.x, f.y, (f.z || 0) + 1);
+    case 'wpin': return sndPlay('wpin', f.x, f.y, f.z || 0, { set: f.set, gid: f.set ? 's' : 'p' });
+    case 'wcut': return sndPlay('wcut', f.x, f.y, f.z || 0);
     case 'blast': return sndPlay('blast', f.x, f.y, f.z || 0, { r: f.r });
     case 'collapse': return sndPlay('collapse', f.x + (f.w || 0) / 2, f.y + (f.h || 0) / 2, 4);
     case 'tracer': {   // 速銃の光線が自分のそばを通った
@@ -339,6 +396,7 @@ function sndFx(f) {
 }
 // 試合中のそのほかの出来事
 function sndEv(name, x, y, z, o) {
+  if (S && S.net === 'host' && typeof netEvAll === 'function') netEvAll(['se', name, netRound(x || 0), netRound(y || 0), netRound(z || 0), o && o.far ? 1 : 0]);   // オンライン：参加者でも鳴らす
   if (!sndOk()) return;
   if (name === 'jump') return sndPlay('jump', x, y, z, { vol: o && o.me ? 0.7 : 1 });
   sndPlay(name, x, y, z, o);
@@ -396,21 +454,107 @@ function sndUi(name, arg) {
 }
 function sndOp(kind) { if (kind !== 'end') sndUi('op', kind); }
 function sndMatchStart() { sndUi('start'); BGM.step = 0; BGM.next = 0; }
-// 機械の声：端末の読み上げで短く知らせる（ゲームの言葉だけ。音の設定の「声」で切れる）
-function sndSay(text) {
-  if (!SND.voiceOn || SND.mute || SND.hold || (S && S.sim) || !('speechSynthesis' in window)) return;
+// 声：端末の読み上げで短く知らせる（ゲームの言葉だけ。音の設定の「声」で切れる）
+//  端末にある日本語の声から、いちばん人に近いものをえらぶ。Edge の「七海 Online (Natural)」・iPhone/Mac の拡張版・Chrome の「Google 日本語」は自然、
+//  Windows に昔から入っている Ayumi/Haruka/Ichiro/Sayaka はいかにも機械の声なので最後にまわす（前は「最初に見つかった日本語の声」＝Chrome では Ayumi だった）。
+//  音の設定の「声の種類」で自分でもえらべる（SND.voiceName、保存は yotsudomoe_snd の vname。'' は自動）
+function voiceScore(v) {
+  const n = v.name || '';
+  let s = 0;
+  if (/Natural|Neural|Premium|Enhanced|拡張|高品質|Siri/i.test(n)) s += 100;
+  else if (/Google/i.test(n)) s += 70;
+  else if (!v.localService) s += 50;                                            // Android などのネットの声
+  if (/O-?ren|Kyoko|Otoya|Hattori/i.test(n)) s += 30;                           // Apple の声はふつう版でもなめらか
+  if (/Microsoft (Ayumi|Haruka|Ichiro|Sayaka)\b|Desktop/i.test(n)) s -= 40;     // Windows の古い声
+  if (/七海|Nanami|Kyoko|O-?ren|Google/i.test(n)) s += 5;                       // 同じくらいなら落ち着いた女性の声（オペレーターらしい）
+  return s;
+}
+function jaVoices() {
+  if (!('speechSynthesis' in window)) return [];
+  return speechSynthesis.getVoices().filter(v => /^ja/i.test(v.lang) || /日本語|Japanese/i.test(v.name)).sort((a, b) => voiceScore(b) - voiceScore(a));
+}
+function pickVoice(localOnly) {
+  const vs = jaVoices().filter(v => !localOnly || v.localService);
+  return (SND.voiceName && vs.find(v => v.name === SND.voiceName)) || vs[0] || null;
+}
+// セリフ：sndSay('@キー') でこの表から。r は話す速さのくせ（あせる場面は速め）
+//  ユーザーの「ボイスの種類は前のままで」で、セリフは前の1通りずつにもどした（言いかえ・撃破と試合終了の一言はやめた）。
+//  言いかえを足すなら t に文を足せば、前回と同じ文をさけてえらぶ
+const VOICE_LINES = {
+  start: { r: 1.0, t: ['転送、開始します。'] },
+  bail: { r: 1.08, t: ['戦闘続行不能。緊急離脱します。'] },
+  bailSelf: { r: 1.0, t: ['緊急離脱します。'] },
+  low: { r: 1.1, t: ['エーテル残量、わずかです。'] },
+  boss: { r: 1.08, t: ['人型の反応です。残響が出ました。'] },
+  voiceOn: { r: 1.0, t: ['声でお知らせします。'] },
+};
+const VOICE_LAST = {};
+function voiceLine(key) {
+  const L = VOICE_LINES[key]; if (!L) return null;
+  let i = Math.floor(Math.random() * L.t.length);
+  if (L.t.length > 1 && i === VOICE_LAST[key]) i = (i + 1 + Math.floor(Math.random() * (L.t.length - 1))) % L.t.length;   // 前回と同じ文はさける
+  VOICE_LAST[key] = i;
+  return { text: L.t[i], r: L.r };
+}
+// 無線の音：話しはじめに送信ボタンの「カチッ」と短い雑音、話し終わりに受信の切れる「ザッ」。人が無線で話している感じを出す
+function radioSfx(o, t, end) {
+  const bp = o.context.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 0.9; bp.connect(o);
+  if (!end) { tone(bp, 'square', 2600, 1800, t, 0.012, 0.07); nz(bp, t + 0.01, 0.09, 0.09, 'bandpass', 2400, 1600, 0.8); }
+  else { nz(bp, t, 0.16, 0.11, 'bandpass', 1800, 3200, 0.7, 0.002); tone(bp, 'square', 1500, null, t + 0.02, 0.01, 0.05); }
+}
+function radioTick(end) {
+  if (!SND.ctx || SND.ctx.state !== 'running' || SND.mute || SND.hold || (S && S.sim)) return;
+  radioSfx(uiOut(), SND.ctx.currentTime + 0.005, end);
+}
+// しゃべり方：自然な声は少しだけ速め。人は毎回同じ速さ・高さでは話さないので、ほんの少しゆらす（前の pitch 0.8 は声をこもらせて機械っぽくしていた）
+function sayOne(text, v, retry, rk = 1) {
+  const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP';
+  const jit = () => 1 + (Math.random() * 2 - 1) * 0.035;
+  u.rate = Math.max(0.8, Math.min(1.3, (v && voiceScore(v) >= 50 ? 1.04 : 1) * rk * jit()));
+  u.pitch = Math.max(0.9, Math.min(1.1, jit())); u.volume = Math.min(1, SND.vol.all * 1.1);
+  u.onstart = () => radioTick(false);
+  u.onend = () => radioTick(true);
+  if (v) u.voice = v;
+  // ネットの声（Google・Online）がつながらないときは、端末の中の声で一度だけ言いなおす
+  if (retry && v && !v.localService) u.onerror = e => {
+    if (e && /interrupted|canceled/.test(e.error)) return;
+    const w = pickVoice(true); if (w) try { speechSynthesis.speak(sayOne(text, w, false, rk)); } catch (er) {}
+  };
+  return u;
+}
+// text：ふつうの文か '@キー'（VOICE_LINES）。low：ほかの声が鳴っていたら言わない（撃破の確認など、なくてもいい一言）
+function sndSay(text, force, low) {
+  if (!force && (!SND.voiceOn || SND.mute || SND.hold || (S && S.sim))) return;
+  if (!('speechSynthesis' in window)) return;
+  let rk = 1;
+  if (typeof text === 'string' && text[0] === '@') { const L = voiceLine(text.slice(1)); if (!L) return; text = L.text; rk = L.r; }
   try {
-    const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = 1.08; u.pitch = 0.8; u.volume = Math.min(1, SND.vol.all * 1.1);
-    const v = speechSynthesis.getVoices().find(x => /^ja/i.test(x.lang)); if (v) u.voice = v;
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    const ss = speechSynthesis;
+    if (low && (ss.speaking || ss.pending)) return;
+    if (ss.speaking || ss.pending) ss.cancel();   // Chrome は何も鳴っていないときの cancel の直後の speak を落とすことがある
+    if (ss.paused) ss.resume();
+    ss.speak(sayOne(text, pickVoice(false), true, rk));
   } catch (e) {}
 }
+// 声の一覧はあとから届く端末があるので、届いたら設定の選択肢を作りなおす
+function voiceLabel(v) {
+  let n = v.name.replace(/^Microsoft\s+/, '').replace(/\s*-\s*Japanese.*$/i, '').replace(/\s*Online\s*\(Natural\)/i, '（自然）').replace(/\s*\((Enhanced|Premium)\)/i, '（高品質）');
+  return n + (v.localService ? '' : '・ネット');
+}
+function fillVoiceSel(sel) {
+  const vs = jaVoices(), cur = SND.voiceName;
+  sel.innerHTML = '<option value="">自動（いちばん自然な声）</option>' + vs.map(v => `<option value="${v.name.replace(/"/g, '&quot;')}">${voiceLabel(v)}</option>`).join('');
+  sel.value = cur && vs.some(v => v.name === cur) ? cur : '';
+  const hint = sel.closest('.sndp') && sel.closest('.sndp').querySelector('.sndVhint');
+  if (hint) hint.hidden = !vs.length || voiceScore(vs[0]) >= 50;
+}
+if ('speechSynthesis' in window) speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', () => document.querySelectorAll('.sndVsel').forEach(fillVoiceSel));
 // システムの知らせ：警報の音のあとに声
 function sndAlert(kind, text) { sndUi('sys', kind); if (text) setTimeout(() => sndSay(text), kind === 'warn' ? 520 : 330); }
 
 // ---- 環境音：風・雨・夜の虫・施設の空調。場所と時間帯と天気で混ぜる ----
-function loopNoise(ctx, ft, f, q, out) {
-  const s = ctx.createBufferSource(); s.buffer = noiseBuf(ctx); s.loop = true;
+function loopNoise(ctx, ft, f, q, out, src) {
+  const s = ctx.createBufferSource(); s.buffer = noiseBuf(ctx); s.loop = true; src.push(s);
   const fl = ctx.createBiquadFilter(); fl.type = ft; fl.frequency.value = f; fl.Q.value = q;
   const g = ctx.createGain(); g.gain.value = 0;
   s.connect(fl); fl.connect(g); g.connect(out); s.start();
@@ -418,17 +562,17 @@ function loopNoise(ctx, ft, f, q, out) {
 }
 function buildAmb() {
   const ctx = SND.ctx, out = SND.amb;
-  const A = {};
-  A.wind = loopNoise(ctx, 'lowpass', 420, 0.6, out);
-  A.rain = loopNoise(ctx, 'bandpass', 2600, 0.5, out);
-  A.rainLo = loopNoise(ctx, 'lowpass', 600, 0.5, out);
-  A.room = loopNoise(ctx, 'lowpass', 260, 0.5, out);
+  const A = { src: [] };
+  A.wind = loopNoise(ctx, 'lowpass', 420, 0.6, out, A.src);
+  A.rain = loopNoise(ctx, 'bandpass', 2600, 0.5, out, A.src);
+  A.rainLo = loopNoise(ctx, 'lowpass', 600, 0.5, out, A.src);
+  A.room = loopNoise(ctx, 'lowpass', 260, 0.5, out, A.src);
   // 空調のうなり
   A.hum = ctx.createGain(); A.hum.gain.value = 0; A.hum.connect(out);
-  for (const [f, a] of [[100, 1], [200, 0.45], [300, 0.2]]) { const o = ctx.createOscillator(); o.frequency.value = f; const g = ctx.createGain(); g.gain.value = a * 0.05; o.connect(g); g.connect(A.hum); o.start(); }
+  for (const [f, a] of [[100, 1], [200, 0.45], [300, 0.2]]) { const o = ctx.createOscillator(); o.frequency.value = f; const g = ctx.createGain(); g.gain.value = a * 0.05; o.connect(g); g.connect(A.hum); o.start(); A.src.push(o); }
   // 遠くの街のうなり
   A.city = ctx.createGain(); A.city.gain.value = 0; A.city.connect(out);
-  { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 52; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140; const g = ctx.createGain(); g.gain.value = 0.02; o.connect(lp); lp.connect(g); g.connect(A.city); o.start(); }
+  { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 52; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140; const g = ctx.createGain(); g.gain.value = 0.02; o.connect(lp); lp.connect(g); g.connect(A.city); o.start(); A.src.push(o); }
   A.chirpT = 0; A.gustT = 0;
   return A;
 }
@@ -526,10 +670,31 @@ function bgmTick() {
 }
 
 // ---- 毎フレーム：モード・音量・足音・かすめる弾・BGMの盛り上がり ----
+// 音が止まったままにならないように：(1) 画面が出ているのに止まっていたら（スマホで電話・読み上げのあとなど）起こし直す
+//  (2) どこかの音の計算がこわれて NaN が流れると、圧縮器がそのまま無音になる。2秒ごとに出口を見て、こわれていたら作り直す
+function sndWatch() {
+  const ctx = SND.ctx; if (!ctx || document.hidden) return;
+  const t = performance.now();
+  if (ctx.state !== 'running') { if (t - (SND.wakeT || 0) > 1500) { SND.wakeT = t; try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } return; }
+  if (!SND.mon || t - (SND.monT || 0) < 2000) return;
+  SND.monT = t;
+  const b = SND.monBuf || (SND.monBuf = new Float32Array(SND.mon.fftSize));
+  SND.mon.getFloatTimeDomainData(b);
+  for (let i = 0; i < b.length; i += 4) if (!isFinite(b[i])) { sndRebuild(); return; }
+}
+function sndRebuild() {
+  const ctx = SND.ctx; console.warn('sound: output broke (NaN), rebuilding');
+  try { SND.out.disconnect(); } catch (e) {}
+  for (const v of SND.act) voiceFree(v); SND.act.length = 0; SND.voices = 0;
+  if (SND.ambN) for (const s of SND.ambN.src) try { s.stop(); } catch (e) {}
+  sndGraph(ctx); SND.ambN = buildAmb(); SND.rebuilt = (SND.rebuilt || 0) + 1;
+}
 function sndTick(dt) {
+  sndWatch();
   if (!SND.ctx || SND.ctx.state !== 'running') return;
   const now = SND.ctx.currentTime;
-  const mode = !S ? 'title' : S.sim ? 'off' : S.over ? 'end' : 'match';
+  voiceSweep(now);
+  const mode = !S ? 'title' : S.sim || (typeof LOAD !== 'undefined' && LOAD.on) ? 'off' : S.over ? 'end' : 'match';   // 読み込み中は静かに
   SND.mode = mode;
   const v = SND.vol, m = SND.mute ? 0 : v.all;
   SND.master.gain.setTargetAtTime(m, now, 0.05);
@@ -550,15 +715,15 @@ function sndTick(dt) {
   if (left < 60) tgt = Math.max(tgt, 0.6);
   BGM.int += (tgt - BGM.int) * Math.min(1, dt * (tgt > BGM.int ? 1.5 : 0.25));
   BGM.late = left <= 60;
-  // 足音：近い順に6人まで。透明化中の相手は鳴らない
-  const near = S.units.filter(u => u.alive && !u.air && Math.hypot(u.x - L.x, u.y - L.y) < 34 && !(u !== me && u.has('toumei')))
-    .sort((a, b) => Math.hypot(a.x - L.x, a.y - L.y) - Math.hypot(b.x - L.x, b.y - L.y)).slice(0, 6);
+  // 足音：近い順に8人まで（敵の足音は位置を知る手がかり）。歩きの周期（gaitFreq）に合わせて1周期に2歩。透明化中の相手は鳴らない
+  const near = S.units.filter(u => u.alive && !u.air && Math.hypot(u.x - L.x, u.y - L.y) < 46 && !(u !== me && u.has('toumei')))
+    .sort((a, b) => Math.hypot(a.x - L.x, a.y - L.y) - Math.hypot(b.x - L.x, b.y - L.y)).slice(0, 8);
   const floor = M.mall && inMall(L.x, L.y) ? 'mall' : S.weather === 'snow' ? 'snow' : S.weather === 'rain' ? 'wet' : 'ground';
   for (const u of near) {
     const sp = Math.hypot(u.vx || 0, u.vy || 0);
-    if (sp < 2.5) { SND.steps.set(u, 0.7); continue; }
-    let ph = (SND.steps.get(u) || 0) + dt * S.speed * sp / 2.3;
-    if (ph >= 1) { ph -= 1; sndPlay('step', u.x, u.y, u.z, { floor: M.mall && inMall(u.x, u.y) ? 'mall' : u.z < 0.1 && inWater(u.x, u.y) ? 'water' : floor === 'mall' ? 'ground' : floor, vol: u === me ? 0.45 : 0.9 }); }
+    if (sp < 0.6) { SND.steps.set(u, 0.85); continue; }
+    let ph = (SND.steps.get(u) || 0) + dt * S.speed * 2 * (typeof gaitFreq === 'function' ? gaitFreq(sp) : sp / 4.6);
+    if (ph >= 1) { ph -= 1; sndPlay('step', u.x, u.y, u.z, { floor: M.mall && inMall(u.x, u.y) ? 'mall' : u.z < 0.1 && (inWater(u.x, u.y) || (M.river && inFlood(u.x, u.y))) ? 'water' : floor === 'mall' ? 'ground' : floor, vol: (u === me ? 0.22 : 1.0) * (0.55 + 0.45 * Math.min(1, sp / 6)), k: Math.min(1, sp / 10) * (u === me ? 0.6 : 1) }); }   // 自分の足音は小さく軽く（敵の足音を聞き分けられるように）
     SND.steps.set(u, ph);
   }
   // 敵の弾がすぐそばを通る
@@ -578,21 +743,41 @@ function makeReverb(ctx, sec) {
   }
   return b;
 }
+// 音の出口：全体の音量 → 入る前に下げる pre → ゆっくり軽い圧縮 → 下げる post → 上限 → スピーカー。
+//  前は圧縮（-14dB・比5・立ち上がり4ms）だけ。ブラウザの圧縮は音量を自動で持ち上げるので、撃ち合いでは全体がずっと 0dB 近くに
+//  はりつき、音量「全体100%」では +1.2dB まで出て割れた。いまは上限で止めて余白を残す（撃ち合いの山 約-2dB、どの音量でも 0dB をこえない）。
+//  圧縮はゆっくり（12ms）で低い「ドン」の波形をゆがめない。静かな場面の大きさは前より約2dB小さいだけ（scratchpad の sndmix.js で測った）
+//  2回目（同じ日・「まだ音割れがひどい」）：出口は 0dB に届いていなかった（実際の試合で山 0.75）。割れて聞こえたのは
+//  40Hz 前後まで下がる低い「ドン」が何十も重なり、ノートやスマホのスピーカーが出せない低音でびりつく分と、それに押されて
+//  圧縮と上限がずっと効きっぱなしになる分（撃ち合いの間ずっと上限 -2dB にはりつき、2ms で押さえるのでびりつく）。
+//  入口で 80Hz より下を切り、160Hz より下を下げ（hp・lsh）、圧縮に入れる量も下げた（pre 0.7→0.45）。
+//  いまは音量「全体100%」の撃ち合いでも山 -4.6dB で、上限は念のためだけ（sndmix.js で lth=6 にして上限なしの山を測った）
+const MIX = { hp: 80, lsh: 160, lshg: -6, pre: 0.45, th: -20, knee: 12, ratio: 3, att: 0.012, rel: 0.3, post: 1, lth: -2, latt: 0.002, lrel: 0.1, out: 0.84 };
+function sndGraph(ctx) {
+  const X = MIX, G = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  SND.master = ctx.createGain(); SND.master.gain.value = SND.mute ? 0 : SND.vol.all;
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = X.hp; hp.Q.value = 0.7;
+  const lsh = ctx.createBiquadFilter(); lsh.type = 'lowshelf'; lsh.frequency.value = X.lsh; lsh.gain.value = X.lshg;
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = X.th; comp.knee.value = X.knee; comp.ratio.value = X.ratio; comp.attack.value = X.att; comp.release.value = X.rel;
+  const lim = ctx.createDynamicsCompressor(); lim.threshold.value = X.lth; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = X.latt; lim.release.value = X.lrel;
+  const pre = G(X.pre), post = G(X.post), out = G(X.out);
+  SND.master.connect(hp); hp.connect(lsh); lsh.connect(pre); pre.connect(comp); comp.connect(post); post.connect(lim); lim.connect(out); out.connect(ctx.destination);
+  SND.comp = comp; SND.lim = lim; SND.out = out;
+  SND.mon = ctx.createAnalyser(); SND.mon.fftSize = 512; out.connect(SND.mon);   // 見張り：音が NaN でこわれていないか（sndWatch）
+  SND.sfx = ctx.createGain(); SND.sfx.connect(SND.master);
+  SND.ui = ctx.createGain(); SND.ui.connect(SND.master);
+  SND.amb = ctx.createGain(); SND.amb.gain.value = 0; SND.amb.connect(SND.master);
+  SND.bgm = ctx.createGain(); SND.bgm.gain.value = 0; SND.bgm.connect(SND.master);
+  SND.rev = ctx.createConvolver(); SND.rev.buffer = makeReverb(ctx, 2.4);
+  SND.rvg = ctx.createGain(); SND.rvg.gain.value = 0.55; SND.rev.connect(SND.rvg); SND.rvg.connect(SND.master);
+  const bgmRev = ctx.createGain(); bgmRev.gain.value = 0.25; SND.bgm.connect(bgmRev); bgmRev.connect(SND.rev);
+}
 function sndUnlock() {
   try {
     if (!SND.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      const ctx = SND.ctx = new AC();
-      SND.master = ctx.createGain(); SND.master.gain.value = SND.mute ? 0 : SND.vol.all;
-      const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2;
-      SND.master.connect(comp); comp.connect(ctx.destination);
-      SND.sfx = ctx.createGain(); SND.sfx.connect(SND.master);
-      SND.ui = ctx.createGain(); SND.ui.connect(SND.master);
-      SND.amb = ctx.createGain(); SND.amb.gain.value = 0; SND.amb.connect(SND.master);
-      SND.bgm = ctx.createGain(); SND.bgm.gain.value = 0; SND.bgm.connect(SND.master);
-      SND.rev = ctx.createConvolver(); SND.rev.buffer = makeReverb(ctx, 2.4);
-      SND.rvg = ctx.createGain(); SND.rvg.gain.value = 0.55; SND.rev.connect(SND.rvg); SND.rvg.connect(SND.master);
-      const bgmRev = ctx.createGain(); bgmRev.gain.value = 0.25; SND.bgm.connect(bgmRev); bgmRev.connect(SND.rev);
+      const ctx = SND.ctx = new AC({ latencyHint: 'balanced' });   // 少し長めのバッファ（ふつうは最短）：重い場面でも音が途切れにくい
+      sndGraph(ctx);
       SND.ambN = buildAmb();
       setInterval(bgmTick, 60);
     }
@@ -610,8 +795,11 @@ const SND_LABEL = { all: '全体', sfx: '効果音', bgm: 'BGM', amb: '環境音
 function sndPanel() {
   return `<div class="sndp"><button class="sndMute${SND.mute ? ' off' : ''}" type="button">${SND.mute ? '音：切' : '音：入'}</button>` +
     `<button class="sndVoice${SND.voiceOn ? '' : ' off'}" type="button" title="離脱や残量わずかを、端末の声で知らせる">${SND.voiceOn ? '声：入' : '声：切'}</button>` +
-    Object.keys(SND_LABEL).map(k => `<label><span>${SND_LABEL[k]}</span><input type="range" min="0" max="100" step="5" value="${Math.round(SND.vol[k] * 100)}" data-snd="${k}"></label>`).join('') + '</div>';
+    Object.keys(SND_LABEL).map(k => `<label><span>${SND_LABEL[k]}</span><input type="range" min="0" max="100" step="5" value="${Math.round(SND.vol[k] * 100)}" data-snd="${k}"></label>`).join('') +
+    `<label class="sndVl"><span>声の種類</span><select class="sndVsel" title="えらぶと試しに鳴る"></select></label>` +
+    `<p class="sndVhint" hidden>この端末には自然な声が入っていません。Edge かスマホのブラウザなら人に近い声で鳴ります</p></div>`;
 }
+const VOICE_SAMPLE = '@start';
 function sndBind(root) {
   if (!root) return;
   root.querySelectorAll('input[data-snd]').forEach(el => el.oninput = () => { SND.vol[el.dataset.snd] = el.value / 100; sndSave(); });
@@ -619,7 +807,15 @@ function sndBind(root) {
   root.querySelectorAll('.sndVoice').forEach(b => b.onclick = () => {
     SND.voiceOn = !SND.voiceOn; sndSave();
     root.querySelectorAll('.sndVoice').forEach(x => { x.textContent = SND.voiceOn ? '声：入' : '声：切'; x.classList.toggle('off', !SND.voiceOn); });
-    if (SND.voiceOn) sndSay('声で知らせます');
+    if (SND.voiceOn) sndSay('@voiceOn');
+  });
+  root.querySelectorAll('.sndVsel').forEach(sel => {
+    fillVoiceSel(sel);
+    sel.onchange = () => {
+      SND.voiceName = sel.value; sndSave();
+      root.querySelectorAll('.sndVsel').forEach(x => { if (x !== sel) x.value = sel.value; });
+      sndSay(VOICE_SAMPLE, true);   // 「声：切」のときも試しには鳴らす
+    };
   });
 }
 function sndToggle() {
@@ -627,7 +823,7 @@ function sndToggle() {
   if (SND.ctx) SND.master.gain.setTargetAtTime(SND.mute ? 0 : SND.vol.all, SND.ctx.currentTime, 0.03);
   if (typeof toast === 'function' && S) toast(SND.mute ? '音を消した（Vでもどす）' : '音を出す');
 }
-addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.repeat && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) sndToggle(); });
+addEventListener('keydown', e => { if ((typeof kmMap === 'function' ? kmMap(e.code).includes('KeyV') : e.code === 'KeyV') && !e.repeat && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) sndToggle(); });
 // 確認用：?snd=1 で操作なしに音を用意し、5秒ごとに鳴った数を出す（ヘッドレスは --autoplay-policy=no-user-gesture-required と使う）
 if (new URLSearchParams(location.search).get('snd')) {
   sndUnlock();
