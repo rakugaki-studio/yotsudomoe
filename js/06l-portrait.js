@@ -26,13 +26,14 @@ function facePaint(ci){
   // 2026-12-21 ユーザー「朱1・2・4以外の目が釣り目すぎ・大きさと配置が不自然」：
   //  朱01（専用の頭）・朱02・朱04 はそのまま。ほかは目じりを下げ（形の傾きを回して戻す・上へのゆがみをなくす）、たてを低く、少し内へ。
   const calm=ci!==0&&ci!==1&&ci!==3;
-  let turn=0,wide=1;
+  let turn=0,wide=1,drop=0;
   if(calm){
     turn=f?.13:heavy?.13:.18;           // 目の形そのものの釣り上がり（約8〜10°）を戻す。戻しすぎるとたれ目
     tilt=0;
-    open*=f?.86:.9; wide=f?.93:.97;
-    pupil*=f?.9:.95;                    // 黒目も一緒に小さく（上下が切れて眠そうに見えないように）
-    space-=f?6:4;
+    // 同じ日「目をもう少し大きく・配置を朱1みたいに」：朱01（専用の頭）の目にそろえる＝横長でひと回り大きく、左右の間を広く、少し下
+    open*=f?.94:.97; wide=f?1.03:1.04;
+    pupil*=f?.96:.98;                   // 黒目は目の大きさに合わせる（上下が切れて眠そうに見えないように）
+    space+=f?7:6; drop=3;
   }
   const tex=canvasTex(size,size,c=>{
     c.scale(size/512,size/512);c.translate(256,256);
@@ -61,7 +62,7 @@ function facePaint(ci){
       c.save();c.scale(s,1);
       blush(135,57,78,36,f?'#ed785f28':'#cd6e5620');
       blush(105,-29,88,49,'#a9534934');
-      c.translate(space,4);
+      c.translate(space,4+drop);
       c.transform(1,-tilt,0,1,0,0);
       if(turn)c.rotate(turn);   // +は外側（目じり）が下がる
       const ew=(heavy?.92:f?.963:.995)*wide;

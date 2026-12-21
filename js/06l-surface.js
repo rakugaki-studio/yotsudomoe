@@ -41,9 +41,11 @@ function castMaterial(kind, props={}, ci=0){
       sh.uniforms.blink=m.eyeBlink;
     }
     sh.uniforms.rigPower=castRig.power;sh.uniforms.castGrain=castRig.grain;
-    const common='varying vec3 restPoint; varying vec4 vFinish;\n';
+    const common='varying vec3 restPoint; varying vec4 vFinish;\n'+(kind==='head'?'varying vec3 hairT;\n':'');
+    // 髪：毛の流れ＝つむじ（頭の上の少しうしろ）から、その点の面に沿って外へ下へ。見る向きの空間で渡す（つやの帯を毛に直角に出すため）
+    const hairV=kind==='head'?'vec3 hd=position-vec3(-.022,.128,0.);vec3 hn=normalize(objectNormal);hairT=normalize(normalMatrix*(hd-hn*dot(hd,hn)+vec3(0.,-.0004,0.)));':'';
     sh.vertexShader=common+(perVertex?'attribute vec4 finish;\n':'')+sh.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nrestPoint=position; vFinish='+(perVertex?'finish':'vec4('+surface.map(x=>x.toFixed(3)).join(',')+')')+';');
+      '#include <begin_vertex>\nrestPoint=position; vFinish='+(perVertex?'finish':'vec4('+surface.map(x=>x.toFixed(3)).join(',')+')')+';'+hairV);
     sh.fragmentShader=common+(kind==='skin'?'uniform sampler2D portraitMap; uniform float blink;\n':'')+'uniform float rigPower; uniform sampler2D castGrain;\n'+sh.fragmentShader
       .replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
@@ -113,21 +115,39 @@ function castMaterial(kind, props={}, ci=0){
       gl_FragColor.rgb=mix(gl_FragColor.rgb,porcelain*shadePower,.92);
       gl_FragColor.rgb=mix(gl_FragColor.rgb,art.rgb*shadePower,art.a*cover);
 `:kind==='head'?`
-      // 毛束の法線に沿って細い帯が途切れる。縁は空の色、内側は髪色を残す。
+      // 2026-12-21「髪の品質を上げて実際に生えているみたいに」：
+      //  毛すじ＝つむじから放射する細い線（つむじまわりの角度の雑音、太い束と細い毛の2段）。根もとは少し暗く、毛先へ明るく。
+      //  つや＝毛の向き hairT に直角に出る帯（Kajiya-Kay）。毛すじごとに帯をずらして、1本1本で途切れる。前の固定の波線はやめた。
       if (abs(vFinish.y-.51)<.005) {
-        float az=atan(restPoint.z,restPoint.x);
-        float h=restPoint.y-.062-.018*cos(2.*az+.9)-.004*sin(13.*az);
-        float spread=.007+.004*sin(24.*az)+.002*cos(41.*az);
+        vec3 hd=restPoint-vec3(-.022,.128,0.);
+        float len=length(hd);
+        float az=atan(hd.z,hd.x)+.018*sin(len*41.);
+        float hfa=fract(sin(floor(az*57.)*91.7)*4375.85), hfb=fract(sin((floor(az*57.)+1.)*91.7)*4375.85);
+        float hfc=fract(sin(floor(az*171.+5.)*47.3)*2917.1), hfd=fract(sin((floor(az*171.+5.)+1.)*47.3)*2917.1);
+        float lock=mix(hfa,hfb,smoothstep(0.,1.,fract(az*57.)));          // 毛束
+        float fine=mix(hfc,hfd,smoothstep(0.,1.,fract(az*171.+5.)));      // 細い毛
+        fine=mix(.5,fine,1.-smoothstep(.55,1.3,fwidth(az*171.)));lock=mix(.5,lock,1.-smoothstep(.45,1.1,fwidth(az*57.)));   // 小さく見えるときは細い毛から消す（ざらつき・ちらつき止め）
+        float st=.58*lock+.42*fine;
+        float nearCrown=smoothstep(.012,.06,len);                         // つむじの真上は毛すじを弱める（点に集まって見えないように）
         float strand=smoothstep(-.33,.78,dot(normal,normalize(vec3(-.24,.64,.78))));
-        float specBand=1.-smoothstep(spread*.6,spread+.005,abs(h));
-        float glint=1.-smoothstep(.0004,.0029,abs(h-.012));
         float upper=smoothstep(-.115,.137,restPoint.y);
         vec3 localTint=pow(diffuseColor.rgb,vec3(.77))*vec3(.92,.92,1.06);
         float cell=.54+.26*smoothstep(.07,.135,strand)+.19*smoothstep(.67,.79,strand);
-        vec3 tone=localTint*(.62+.43*upper)*cell;
+        float root=mix(.84,1.,smoothstep(.02,.11,len));                    // 根もと（つむじ・分け目のまわり）は少し暗い
+        float grain=mix(1.,.87+.22*st+.06*fine,nearCrown);
+        vec3 tone=localTint*(.62+.43*upper)*cell*root*grain;
         tone+=mix(vec3(.037,.019,.047),vec3(.09,.097,.14),upper)*strand;
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,tone*(.34+.67*rigPower),.72);
-        gl_FragColor.rgb+=vec3(1.,.93,.98)*strand*(.115*specBand+.072*glint)*rigPower;
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,tone*(.34+.67*rigPower),.78);
+        // つや：毛の向きに直角の帯。2本目は少し下にずれた色つきの帯
+        vec3 Hh=normalize(normalize(vec3(-.24,.64,.78))+geometry.viewDir);
+        vec3 T1=normalize(hairT+normal*((st-.5)*.42+.06));
+        vec3 T2=normalize(hairT+normal*((st-.5)*.36-.2));
+        float s1=sqrt(max(0.,1.-pow(dot(T1,Hh),2.)));
+        float s2=sqrt(max(0.,1.-pow(dot(T2,Hh),2.)));
+        float spec1=smoothstep(.9,.98,s1)*(.35+.9*fine)*nearCrown;
+        float spec2=smoothstep(.86,.97,s2)*(.25+.6*lock)*nearCrown;
+        float lit=smoothstep(-.2,.5,dot(normal,normalize(vec3(-.24,.64,.78))));
+        gl_FragColor.rgb+=(vec3(1.,.95,.97)*spec1*.27+pow(localTint,vec3(.6))*spec2*.17)*lit*rigPower;
       }
 `:kind==='body'?`
       if(vFinish.y>.735&&vFinish.y<.75)gl_FragColor.rgb=mix(gl_FragColor.rgb,pow(diffuseColor.rgb,vec3(.67))*vec3(1.18,1.13,1.08)*(.39+.61*rigPower),.8);

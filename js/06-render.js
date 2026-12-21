@@ -1056,8 +1056,13 @@ function charGeo(ci, team, skin) {
       for (let t = 0; t < ix.length; t += 3) { const a = ix[t], b = ix[t + 1], c = ix[t + 2]; if (CM.slot[a] === sk && P[a * 3 + 1] > HEAD_CUT - 0.02 && P[b * 3 + 1] > HEAD_CUT - 0.02 && P[c * 3 + 1] > HEAD_CUT - 0.02) continue; out.push(a, b, c); }
       geo.setIndex(new THREE.BufferAttribute(new Uint32Array(out), 1));
     }
+    // 2026-12-21「服装を前のものにして」：CHAR_MODEL.prev＝作り直す前（12/21 昼）の隊服の体。上着は部隊色・えりと切りかえは部隊の暗い色・線は白（12/17 版の塗り方）
+    const PV=CHAR_MODEL.prev, TT=TEAMS[team], dk=PV&&new THREE.Color(TT.ink).lerp(new THREE.Color('#1d1f25'),.45);
     const tc=CM.slots.map(sn=>{
       if(sn==='TEAM')return new THREE.Color(SQUAD_COLORS[team]||TEAMS[team].col);
+      if(PV&&(sn==='JK'||sn==='COAT'))return new THREE.Color(SQUAD_COLORS[team]||TT.col).multiplyScalar(.9);
+      if(PV&&(sn==='COAT2'||sn==='JK2'||sn==='RIB'||sn==='COL'))return dk.clone();
+      if(PV&&(sn==='LN'||sn==='ZIP'))return new THREE.Color('#ecebe6');
       if(sn==='SK')return new THREE.Color(skin);
       return new THREE.Color(CM.col[sn]||'#303137').multiplyScalar(.89);
     });
@@ -1069,7 +1074,7 @@ function charGeo(ci, team, skin) {
     for (let i = 0; i < CM.nv; i++) { const c = tc[CM.slot[i]], a = CM.ao[i]; col[i * 3] = c.r * a; col[i * 3 + 1] = c.g * a; col[i * 3 + 2] = c.b * a; }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 1.5);   // 腕を上げても入る大きさ（曲げた形で見えなくならない）
-    if (CHAR_MODEL.uniform==='squad') {fitUniform(geo,CM,team,ci);tailorSuit(geo,CM,ci);}
+    if (CHAR_MODEL.uniform==='squad'&&!PV) {fitUniform(geo,CM,team,ci);tailorSuit(geo,CM,ci);}
     geo.shared = true; V3.cgeo.set(key, geo);
   }
   return geo;
@@ -1147,8 +1152,23 @@ function charHead(ci, skin) {
     g.setIndex(idx); g.shared = true;
     return face === true ? g : inkNormals(g);
   };
-  const out = { main: build(false), skin: build('skin') };   // skin：顔の肌（浅い陰の段で塗る）
+  const out = { main: build(false), skin: d.s.SK ? build('skin') : null };   // skin：顔の肌（浅い陰の段で塗る）。CHAR_MODEL.slimHead では頭の肌のデータがない（顔は 06v-vanguard.js）
   V3.chead.set(key, out); return out;
+}
+// 朱01の顔にのせる、その人の髪と小物（首 SK2・肌・顔の絵はのぞく）。朱01の頭はもとの頭より小さいので縮める（つむじのあたりを中心に）
+const HAIR_FIT = [0.93, 0.9, 0.94];
+function charHairGeo(ci) {
+  V3.chair = V3.chair || {};
+  if (V3.chair[ci]) return V3.chair[ci];
+  const g = charHead(ci, '#f7d6bd').main.clone();
+  const P = g.attributes.position, F = g.attributes.finish, keep = [];
+  // 首（SK2）は肌の仕上げ（FINISH.skin の粗さ .74）なので外す
+  const ix = g.index.array;
+  for (let t = 0; t < ix.length; t += 3) { const a = ix[t]; if (Math.abs(F.getY(a) - FINISH.skin[1]) < .005 && Math.abs(F.getZ(a) - FINISH.skin[2]) < .005) continue; keep.push(ix[t], ix[t + 1], ix[t + 2]); }
+  g.setIndex(keep);
+  for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) * HAIR_FIT[0], (P.getY(i) - 0.02) * HAIR_FIT[1] + 0.02, P.getZ(i) * HAIR_FIT[2]);
+  g.computeBoundingSphere(); g.shared = true;
+  return (V3.chair[ci] = g);
 }
 // 設定画から作った3D（glb）を Blender で手直しした体（CAST 1,2,4,5,7,10〜13。頭までひとつの形に絵をはる）。?glb=0 で前の体
 //  元のない 0,3,6,8,9,14,15 は GLB_ALT（下）で体を借りて色をぬりかえる
@@ -1472,7 +1492,7 @@ function makeUnit(u) {
   const cyl = (rt, rb, h, sx, sz, seg) => new THREE.CylinderGeometry(rt, rb, h, seg || 14, 1).scale(sx, 1, sz);
   const ball = (r, sx, sy, sz) => new THREE.SphereGeometry(r, 12, 8).scale(sx || 1, sy || 1, sz || 1);
   // Blender で作った体があれば胴・腕・脚はそれを使う（材質の名前＝色の役。GW は光る線）
-  const UMD = unitModel();
+  const UMD = CHM ? null : unitModel();   // 部品の体は隊員の形（CHAR_MODEL）がないときだけ（2026-12-21 最適化：06m-unitmodel.js は index.html から外した）
   // 設定画から足した色：HN ハーネス・VEST 防弾ベスト（砲手・ガンナー）・VEST2 その上のポーチ・SK 指の出る手袋の指・PT2 ももの物入れ
   const SC = { JK: C_JK, DK: C_DK, LN: C_LN, PT: C_PT, BT: C_BT, SOLE: C_SOLE, GL: C_GL, BELT: '#1b1c21', BUCK: '#b9bcc2', PACK: '#2a2d34', PACK2: '#3a3e47',
     HN: '#1f2126', VEST: '#454a3c', VEST2: '#383c31', SK: C_SK, PT2: '#363a44' };
@@ -1512,7 +1532,8 @@ function makeUnit(u) {
     [new THREE.BoxGeometry(0.012, 0.17, 0.022), M4(-0.232, 0.15, 0), C_GW],
   ], parts.torso).position.set(0, 0, 0);
   // 頭：Blender で作った頭（設定画のその人の顔・髪・めがね・ゴーグル）。なければコードで組んだ頭と顔の絵
-  const bespoke=CHM&&!GB&&!HY&&L.ci===0&&!Q.has('original01')&&typeof vanguardHead==='function';
+  // 顔：朱01の作り（06v-vanguard.js）を全員に。?paintface=1 で前の「顔の絵を貼った頭」（朱01 は ?original01）
+  const bespoke=CHM&&!GB&&!HY&&typeof vanguardHead==='function'&&(L.ci===0?!Q.has('original01'):(!Q.has('paintface')||!!CHAR_MODEL.slimHead)&&!!CHAR_MODEL.m['c'+L.ci]&&!!CHAR_MODEL.m['c'+L.ci].h);
   const CHH = !bespoke && CHM && !GB && !HY && charHead(L.ci, C_SK);
   if (HY) {   // glb の顔と髪（絵をはる。首より上だけ）
     parts.head = new THREE.Group(); parts.head.position.set(0, 1.76, 0); body.add(parts.head);
@@ -1522,7 +1543,13 @@ function makeUnit(u) {
   else if (GB) { parts.head = new THREE.Group(); parts.head.position.set(0, 1.76, 0); body.add(parts.head); }   // glb の体は頭までひとつ（頭の置き場だけ）
   else if (bespoke) {
     parts.head=new THREE.Group(); parts.head.position.set(0,1.76,0); body.add(parts.head);
-    vanguardHead(parts.head,parts,mats);
+    vanguardHead(parts.head,parts,mats,L.ci===0?null:{ci:L.ci,skin:CHAR_MODEL.m['c'+L.ci].h.c.SK||'#f7d6bd'});   // 肌は設定画の色（C_SK は体用に暗くしてある）
+    if(L.ci!==0){   // その人の髪・リボン・めがね・ゴーグル（朱01の顔の大きさに合わせて縮めてある）
+      const hg=charHairGeo(L.ci), hair=castMaterial('head'); mats.push(hair);
+      const hm=new THREE.Mesh(hg,hair); hm.castShadow=true; hm.add(new THREE.Mesh(hg,V3.ink2)); parts.head.add(hm);
+      const fz=CAST[L.ci].sx==='f'?.95:CAST[L.ci].brow?1.03:1;   // 顔の幅：女はひとまわり細く、太眉は少し広く
+      for(const m of parts.head.children)if(m!==hm&&m.name&&m.name.startsWith('Vanguard.'))m.scale.set(1,1,fz);
+    }
   }
   else if (CHH) {
     parts.head = new THREE.Group(); parts.head.position.set(0, 1.76, 0); body.add(parts.head);
