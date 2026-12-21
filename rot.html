@@ -39,9 +39,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f14; ove
     }
     document.body.classList.toggle('rot', rot);
   }
+  // 安全策：中のゲームが 60 秒たっても（遅い回線でも読みこみ終わる長さ）「動いた」と言ってこなければ、入れものをやめてふつうに開きなおす（?norot=1）
+  var alive = false;
+  var fallback = setTimeout(function () {
+    if (alive) return;
+    var s = location.search ? location.search + '&norot=1' : '?norot=1';
+    location.replace('index.html' + s + location.hash);
+  }, 60000);
   addEventListener('message', function (e) {
     var d = e.data;
-    if (e.source !== f.contentWindow || !d || d.yotsu !== 'rot') return;
+    if (e.source !== f.contentWindow || !d) return;
+    if (d.yotsu === 'ready') { alive = true; clearTimeout(fallback); return; }
+    if (d.yotsu !== 'rot') return;
+    alive = true; clearTimeout(fallback);
     if (!!d.on !== on) { on = !!d.on; lay(); }
   });
   addEventListener('resize', lay);

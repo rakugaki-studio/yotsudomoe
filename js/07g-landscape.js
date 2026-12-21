@@ -44,5 +44,6 @@ function landInit() {
     <b>スマホを横向きにしてください</b><small>横のほうが画面が広く、ボタンも押しやすくなります</small><button type="button" id="rotOk">このまま縦で遊ぶ</button></div>`;
   document.body.appendChild(el);
   el.querySelector('#rotOk').onclick = () => { LAND.portraitOk = true; landTick(); };
+  if (LAND_FRAME) try { parent.postMessage({ yotsu: 'ready' }, '*'); } catch (_) {}   // 入れもの（rot.html）に「動いた」と知らせる。来なければ入れものをやめて開きなおす
 }
 if (document.readyState === 'loading') addEventListener('DOMContentLoaded', landInit); else landInit();
