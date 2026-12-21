@@ -68,6 +68,7 @@ function openCastStudio(){
       o.bones[k+'armU'].rotation.z=-.076;
       o.bones[k+'armF'].rotation.z=.158;
     }
+    if(!run&&typeof skinHalf==='function')skinHalf(o.bones);   // 補助の骨も今の腕に合わせる
     const cy=mode===1?1.389:mode===2?1.76*CAST[ci].b[1]:1.02;
     const h=(mode===1?1.35:mode===2?.54:run?2.75:2.47)*(R.W>780?1:Math.max(1.46,Math.min(2.1,R.H/R.W*.9)))/zoom;
     const w=h*R.W/R.H,offset=R.W>780?-.132*w:0;

@@ -4,7 +4,9 @@
 //  ・iPhone など向きを固定できないブラウザ：試合中に縦持ちなら「横向きにしてください」を出す。ひとりプレイはそのあいだ試合を止める
 //    （オンラインは止められないので知らせだけ）。「このまま縦で遊ぶ」を押せば、ページを開きなおすまで出さない（縦の画面の配置はそのまま使える）
 //  タブレットや PC では何もしない。確認用 ?phone=1 でスマホあつかい
-const LAND = { portraitOk: false, held: false };
+const LAND = { portraitOk: false, held: false, rot: false };
+// rot.html の中（向きを固定できないスマホ）：試合のあいだ、入れものに「回して」と知らせる。入れものが回すと中は横長になる
+const LAND_FRAME = (() => { try { return window.parent !== window && new URLSearchParams(location.search).get('inframe') === '1'; } catch (_) { return false; } })();
 function isPhone() {
   if (typeof Q !== 'undefined' && Q.get('phone')) return Q.get('phone') === '1';
   const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
@@ -12,7 +14,7 @@ function isPhone() {
 }
 // ボタンを押した中で呼ぶ：全画面→横に固定（できなければ何もしない。縦なら landTick が知らせを出す）
 function landTry() {
-  if (!isPhone()) return;
+  if (!isPhone() || LAND_FRAME) return;
   const lock = () => { try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (_) {} };
   try {
     const de = document.documentElement;
@@ -24,6 +26,12 @@ function landPortrait() { return innerHeight > innerWidth; }
 // 毎コマ（frameBody から）：試合中・自分が遊んでいる・スマホ・縦 → 知らせ
 function landTick() {
   const el = document.getElementById('rotNote'); if (!el) return;
+  if (LAND_FRAME) {   // 入れものが回すので知らせは出さない。試合中（自分が遊んでいる）かどうかだけ伝える
+    const on = !!(S && S.player && !S.over && !S.sim && !document.getElementById('hud').classList.contains('hide'));
+    if (on !== LAND.rot) { LAND.rot = on; try { parent.postMessage({ yotsu: 'rot', on }, '*'); } catch (_) {} }
+    if (!el.classList.contains('hide')) el.classList.add('hide');
+    return;
+  }
   const want = !!(S && S.player && !S.over && !S.sim && !LAND.portraitOk && isPhone() && landPortrait() && !document.getElementById('hud').classList.contains('hide'));
   if (want !== !el.classList.contains('hide')) el.classList.toggle('hide', !want);
   // ひとりプレイは知らせのあいだ止める（一時停止のメニューは出さない。横にしたら続きから）

@@ -24,8 +24,9 @@ const padStick = (x, y) => {   // 丸い遊び＋ゆるやかな曲線（ゆっ�
   return [x / l * k, y / l * k];
 };
 function padGet() {
-  if (!navigator.getGamepads || (typeof Q !== 'undefined' && Q.get('nopad'))) return null;
-  const list = navigator.getGamepads();
+  if (PAD.blocked || !navigator.getGamepads || (typeof Q !== 'undefined' && Q.get('nopad'))) return null;
+  let list;
+  try { list = navigator.getGamepads(); } catch (_) { PAD.blocked = true; return null; }   // 枠（iframe）の中でゆるされていないと例外になる：毎コマこけてゲームが止まっていた
   if (PAD.idx >= 0 && list[PAD.idx] && list[PAD.idx].connected) return list[PAD.idx];
   for (const g of list) if (g && g.connected && g.buttons.length >= 12) { PAD.idx = g.index; return g; }
   return null;

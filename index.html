@@ -4,6 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>よつどもえ ― 市街模擬戦</title>
+<script>
+// 向きを横に固定できないスマホ（X などのアプリの中のブラウザ・iPhone）は、試合中に画面を回す入れもの rot.html で開く（js/07g-landscape.js）。?norot=1 でしない
+(function () {
+  try {
+    var q = new URLSearchParams(location.search);
+    if (window.top !== window || q.get('inframe') || q.get('norot') || q.get('suite') || q.get('sim') || q.get('studio')) return;
+    var phone = q.get('phone') === '1' || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600);
+    if (!phone) return;
+    var inApp = /Twitter|TwitterAndroid|\bX\/\d|FBAN|FBAV|Instagram|\bLine\/|Threads/i.test(navigator.userAgent);
+    var canLock = !!(document.fullscreenEnabled && screen.orientation && screen.orientation.lock);
+    if (!inApp && canLock && !q.get('rot')) return;
+    location.replace('rot.html' + location.search + location.hash);
+    if (window.stop) window.stop();
+  } catch (_) {}
+})();
+</script>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/arena.css">
 <link rel="stylesheet" href="css/interface.css">

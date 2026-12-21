@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>よつどもえ ― 市街模擬戦</title>
+<link rel="icon" href="css/crest.svg" type="image/svg+xml">
+<!-- 向きを固定できないスマホ（X などのアプリの中のブラウザ・iPhone）用の入れもの。
+     ゲーム（index.html?inframe=1）を中に入れ、試合のあいだ、縦の画面なら中身を90°回して横長で見せる。
+     中は本当に横長の画面になるので、ゲームの横持ちの配置・タッチの位置はそのまま使える。
+     試合中かどうかはゲームが postMessage({yotsu:'rot', on}) で知らせる（js/07g-landscape.js）。 -->
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f14; overscroll-behavior: none; touch-action: none; }
+#f { position: fixed; left: 0; top: 0; border: 0; transform-origin: 0 0; background: #0b0f14; }
+#p { position: fixed; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+</style>
+</head>
+<body>
+<div id="p"></div>
+<iframe id="f" allow="fullscreen; autoplay; gamepad" title="よつどもえ"></iframe>
+<script>
+'use strict';
+(function () {
+  var f = document.getElementById('f'), probe = document.getElementById('p'), on = false;
+  var q = location.search ? location.search + '&inframe=1' : '?inframe=1';
+  f.src = 'index.html' + q + location.hash;
+  function lay() {
+    var W = innerWidth, H = innerHeight, cs = getComputedStyle(probe);
+    var it = parseFloat(cs.paddingTop) || 0, ir = parseFloat(cs.paddingRight) || 0, ib = parseFloat(cs.paddingBottom) || 0, il = parseFloat(cs.paddingLeft) || 0;
+    var rot = on && H > W;
+    if (rot) {
+      // 時計回りに90°：スマホを左へ倒して（上を左に）持つと正しい向き。画面の上（切りかき）は中身の左に、下のバーは右になる
+      var w = H - it - ib, h = W - il - ir;
+      f.style.width = w + 'px'; f.style.height = h + 'px';
+      f.style.transform = 'translate(' + (W - ir) + 'px,' + it + 'px) rotate(90deg)';
+    } else {
+      f.style.width = (W - il - ir) + 'px'; f.style.height = (H - it - ib) + 'px';
+      f.style.transform = 'translate(' + il + 'px,' + it + 'px)';
+    }
+    document.body.classList.toggle('rot', rot);
+  }
+  addEventListener('message', function (e) {
+    var d = e.data;
+    if (e.source !== f.contentWindow || !d || d.yotsu !== 'rot') return;
+    if (!!d.on !== on) { on = !!d.on; lay(); }
+  });
+  addEventListener('resize', lay);
+  addEventListener('orientationchange', function () { setTimeout(lay, 200); });
+  lay();
+  try { f.addEventListener('load', function () { try { document.title = f.contentDocument.title; } catch (_) {} }); } catch (_) {}
+})();
+</script>
+</body>
+</html>

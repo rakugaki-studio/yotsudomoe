@@ -403,3 +403,29 @@ body.touch #slots .sl b{font-size:10px;letter-spacing:-.05em}
 body.touch #slots .sl i{display:block;line-height:12px}
 body.touch #slots .sl em{top:1px;line-height:12px}
 body.touch #slots .sl b{line-height:14px}
+
+/* 2026-12-21「スマホ版の画面の配置をもっと見やすく」：横持ちのスマホ。
+   自分の情報（エーテル・いまのギア）は左下のスティックの右にまとめ、下のまん中（照準と自分の前）をあける。
+   ギアの枠は今使っている1つずつだけ（切りかえは「ギア」ボタン）。字は少し大きく、うすい背景で読みやすく */
+@media (orientation: landscape) and (max-height: 520px) {
+  body.touch #slots { left: 122px; bottom: 6px; transform: none; gap: 3px; }
+  body.touch #slots .sl:not(.on) { display: none; }
+  body.touch #slots .srow .side { width: 36px; font-size: 10px; background: rgba(12,16,20,.66); }
+  body.touch #slots .sl { width: 84px; max-width: 84px; padding: 3px 6px; line-height: 14px; display: flex; align-items: center; }
+  body.touch #slots .sl i { display: none; }
+  body.touch #slots .sl b { font-size: 12px; letter-spacing: -.02em; }
+  body.touch #status { left: 122px; right: auto; bottom: 52px; transform: none; padding: 3px 9px 4px 5px; gap: 6px; align-items: center; background: rgba(12,16,20,.62); border-color: rgba(255,255,255,.12); }
+  body.touch #stTxt { min-width: 116px; font-size: 10px; line-height: 1.35; }
+  body.touch #stTxt .tr b { font-size: 19px; }
+  body.touch #stTxt .bar { height: 5px; margin-bottom: 2px; }
+  body.touch #bodyCv { width: 24px; height: 34px; }
+  body.touch #clock b { font-size: 15px; }
+  body.touch #clock span { font-size: 9.5px; }
+  body.touch .sc b { font-size: 9.5px; }
+  body.touch .sc span { font-size: 16px; }
+  body.touch #oplog p { font-size: 10.5px; background: rgba(12,16,20,.6); }
+  body.touch #touchUi button { font-size: 11px; }
+  /* 受け・構えは右はしの列へ（前は画面のまん中寄りで照準にかかった） */
+  body.touch #touchUi [data-t="guard"] { right: 12px; bottom: 166px; }
+  body.touch #touchUi [data-t="stance"] { right: 12px; bottom: 212px; }
+}

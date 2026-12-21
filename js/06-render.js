@@ -50,8 +50,11 @@ function dynRes(dt) {
   if (D.t < 2) return;
   const avg = D.sum / D.n; D.t = D.n = D.sum = 0;
   let pr = V3.pr;
-  if (avg > 1 / 48 && pr > 0.75) { pr = Math.max(0.75, pr - 0.15); D.good = 0; }
-  else if (avg < 1 / 57) { if (++D.good >= 3 && pr < V3.prMax) { pr = Math.min(V3.prMax, pr + 0.1); D.good = 0; } }
+  // スマホ（指の操作）は画面が小さいので、細かさを 0.75 まで落とすとぼやけてとても見にくい（2026-12-21「スマホだと画質が悪い」）。
+  //  下限 1.1・30コマ/秒をめやすに（PC は 48 コマで下げる・下限 0.75 のまま）
+  const lo = IN.touch ? Math.min(V3.prMax, 1.1) : 0.75, slow = IN.touch ? 1 / 30 : 1 / 48, fast = IN.touch ? 1 / 45 : 1 / 57;
+  if (avg > slow && pr > lo) { pr = Math.max(lo, pr - 0.15); D.good = 0; }
+  else if (avg < fast) { if (++D.good >= 3 && pr < V3.prMax) { pr = Math.min(V3.prMax, pr + 0.1); D.good = 0; } }
   else D.good = 0;
   if (Math.abs(pr - V3.pr) > 1e-3) { V3.pr = pr; V3.r.setPixelRatio(pr); if (Q.get('perf')) console.log('DYNRES', pr.toFixed(2), (1 / avg).toFixed(0) + 'fps'); }
 }
@@ -997,6 +1000,54 @@ function charW(x, y, z, A, arm, slot, w) {
   }
   w[0] += Math.max(0, 1 - w.reduce((a, b) => a + b, 0));
 }
+// 2026-12-21「体の横幅を広くがっちり・関節をなめらかに」
+//  BULK：胴は横 z を胸 kzC・腰 kzW 倍（首へ向かって1にもどす）、前後 x を kx 倍。腕・脚は自分の軸のまわりに太く（ka/kl）、
+//  腕は肩の置き場と同じだけ外へ（CHM.shoK）。?wide=0 で前の細さ
+//  補助の骨（JH_*）：肩・ひじ・股・ひざに、となり2本のまん中の向きの骨を足し、重みを2次のベルンシュタインで3本に分ける
+//  ＝曲げたとき関節が折れ線にならず丸くつながる。?jsm=0 で前の重み
+const BULK = { kzC: 1.15, kzW: 1.1, kx: 1.05, ka: 1.1, kl: 1.08 };
+const JH_BONES = ['rshoH', 'lshoH', 'relbH', 'lelbH', 'rhipH', 'lhipH', 'rkneH', 'lkneH'];   // CHAR_MODEL.bones（9本）のあとの番号 9〜16
+const bulkOn = () => !(typeof Q !== 'undefined' && Q.get('wide') === '0');
+const jsmOn = () => !(typeof Q !== 'undefined' && Q.get('jsm') === '0');
+function bulkK(y) {   // 胴の横の倍率（首の近くは1へ）
+  const f = CW_SS(1.7, 1.58, y);
+  return { z: 1 + (BULK.kzW - 1 + (BULK.kzC - BULK.kzW) * CW_SS(1.05, 1.4, y)) * f, x: 1 + (BULK.kx - 1) * f };
+}
+// 重み9本 W → 17本 W2（補助の骨つき）。y・x は曲げる前の位置
+function jointSmooth(W, W2, x, y) {
+  W2.fill(0); for (let k = 0; k < 9; k++) W2[k] = W[k];
+  const bern = (a, f, i0, ih, i1) => { W2[i0] = a * (1 - f) * (1 - f); W2[ih] = a * 2 * f * (1 - f); W2[i1] = a * f * f; };
+  // ひじ：上腕 U と前腕 F の分け目を広く（前は 1.266〜1.134）
+  for (const [U, F, H] of [[1, 2, 11], [3, 4, 12]]) {
+    const a = W2[U] + W2[F]; if (a <= 0) continue;
+    const f = W2[F] >= a - 1e-6 && y < 1.05 ? 1 : CW_SS(1.31, 1.09, y + 0.018 * clamp(x / 0.055, -1, 1));
+    bern(a, f, U, H, F);
+  }
+  // ひざ：もも U とすね S（前は 0.52〜0.38）
+  for (const [U, S2, H] of [[5, 6, 15], [7, 8, 16]]) {
+    const a = W2[U] + W2[S2]; if (a <= 0) continue;
+    const f = CW_SS(0.56, 0.34, y - 0.012 * clamp(x / 0.07, -1, 1));
+    bern(a, f, U, H, S2);
+  }
+  // 肩：胴と腕（肩より下の、腕が胴にふれる所は前のまま）
+  const g = CW_SS(1.28, 1.38, y);
+  if (g > 0 && W2[0] > 0) for (const [b1, b2, H] of [[1, 11, 9], [3, 12, 10]]) {
+    const A = W2[b1] + W2[b1 + 1] + W2[b2]; if (A <= 0) continue;
+    const s = W2[0] + A, t = A / s, k = (1 - g) + g * t;   // 腕の側は t² にしたいので、腕の重みを全部 k 倍（g=1 で t）
+    W2[H] += g * s * 2 * t * (1 - t); W2[0] = (1 - g) * W2[0] + g * s * (1 - t) * (1 - t);
+    W2[b1] *= k; W2[b1 + 1] *= k; W2[b2] *= k;
+  }
+  // 股：胴と脚
+  const gh = CW_SS(0.7, 0.8, y);
+  if (gh > 0 && W2[0] > 0) {
+    const Lr = W2[5] + W2[6] + W2[15], Ll = W2[7] + W2[8] + W2[16], A = Lr + Ll;
+    if (A > 0) {
+      const s = W2[0] + A, t = A / s, k = (1 - gh) + gh * t, hh = gh * s * 2 * t * (1 - t);
+      W2[13] += hh * Lr / A; W2[14] += hh * Ll / A; W2[0] = (1 - gh) * W2[0] + gh * s * (1 - t) * (1 - t);
+      for (const b of [5, 6, 15, 7, 8, 16]) W2[b] *= k;
+    }
+  }
+}
 // 形のバイト列：圧縮版をもどしたもの（Uint8Array）はそのまま、前の書き出し（base64 の文字）はとく
 const castRaw = b => { if (typeof b !== 'string') return b; const s = atob(b), u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); return u8; };
 // 隊員の体の形（CAST の番号ごと）。位置・向き・骨と重み・色の役の番号。色は charGeo で
@@ -1012,7 +1063,20 @@ function charModel(ci) {
   const slots = Object.keys(d.s), parts = slots.map(k => ({ limb:d.s[k].limb?raw(d.s[k].limb):null,p: new Int16Array(raw(d.s[k].p).buffer), n: new Int8Array(raw(d.s[k].n).buffer), i: new Uint16Array(raw(d.s[k].i).buffer), a: d.s[k].a ? raw(d.s[k].a) : null }));
   const nv = parts.reduce((a, q) => a + q.p.length / 3, 0), ni = parts.reduce((a, q) => a + q.i.length, 0), A = d.sho + 0.005;
   const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), sj = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4), idx = new Uint32Array(ni), slot = new Uint8Array(nv), ao = new Float32Array(nv).fill(1);
-  const W = new Float32Array(9);
+  const W = new Float32Array(9), W2 = new Float32Array(9 + JH_BONES.length), JS = jsmOn(), BK = bulkOn();
+  // 太くする：肩の置き場を外へ shoK 倍（makeUnit）。腕の形も同じだけ外へ
+  const shoJ = typeof jointShoulder === 'function' ? jointShoulder(d, ci) : d.sho, shoK = BK ? bulkK(1.5).z : 1, dA = shoJ * (shoK - 1);
+  const bulk = (v, Wt) => {
+    const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2], sd = z >= 0 ? 1 : -1, K = bulkK(y);
+    const wA = Wt[1] + Wt[2] + Wt[3] + Wt[4], wL = Wt[5] + Wt[6] + Wt[7] + Wt[8], w0 = Math.max(0, 1 - wA - wL);
+    const ar = sd * A, lr = sd * 0.1;   // 腕・脚の軸の横の位置
+    const dx = w0 * x * (K.x - 1) + wA * x * (BULK.ka - 1) + wL * x * (BULK.kl - 1);
+    const dz = w0 * z * (K.z - 1) + wA * (sd * dA + (z - ar) * (BULK.ka - 1)) + wL * (z - lr) * (BULK.kl - 1);
+    pos[v * 3] = x + dx; pos[v * 3 + 2] = z + dz;
+    // 法線：胴は横に引きのばした分だけ横向きを弱める
+    const nx = nor[v * 3] / (1 + w0 * (K.x - 1)), ny = nor[v * 3 + 1], nz = nor[v * 3 + 2] / (1 + w0 * (K.z - 1)), l = Math.hypot(nx, ny, nz) || 1;
+    nor[v * 3] = nx / l; nor[v * 3 + 1] = ny / l; nor[v * 3 + 2] = nz / l;
+  };
   let v0 = 0, i0 = 0;
   parts.forEach((q, si) => {
     const n = q.p.length / 3, sn = slots[si];
@@ -1028,8 +1092,10 @@ function charModel(ci) {
     for (let i = 0; i < n; i++) {
       const v = v0 + i, a = carm.get(root(i));
       charW(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2], A, q.limb?.[i] ? q.limb[i]-1 : (a === undefined ? null : a), sn, W);
-      const top = [...W.keys()].sort((a, b) => W[b] - W[a]).slice(0, 4), s = top.reduce((a, b) => a + W[b], 0) || 1;
-      top.forEach((b, k) => { sj[v * 4 + k] = b; sw[v * 4 + k] = W[b] / s; });
+      const WW = JS ? (jointSmooth(W, W2, pos[v * 3], pos[v * 3 + 1]), W2) : W;
+      if (BK) bulk(v, W);
+      const top = [...WW.keys()].sort((a, b) => WW[b] - WW[a]).slice(0, 4), s = top.reduce((a, b) => a + WW[b], 0) || 1;
+      top.forEach((b, k) => { sj[v * 4 + k] = b; sw[v * 4 + k] = WW[b] / s; });
     }
     for (let k = 0; k < q.i.length; k++) idx[i0 + k] = q.i[k] + v0;
     slot.fill(si, v0, v0 + n); v0 += n; i0 += q.i.length;
@@ -1037,7 +1103,7 @@ function charModel(ci) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   inkNormals(geo);   // 輪郭線の向き（onorm）
-  const out = { slots, slot, ao, nv, sho: d.sho, col: d.c, attrs: { position: geo.attributes.position, normal: geo.attributes.normal, onorm: geo.attributes.onorm,
+  const out = { slots, slot, ao, nv, sho: d.sho, shoK, col: d.c, attrs: { position: geo.attributes.position, normal: geo.attributes.normal, onorm: geo.attributes.onorm,
     skinIndex: new THREE.Uint16BufferAttribute(sj, 4), skinWeight: new THREE.BufferAttribute(sw, 4) }, index: new THREE.BufferAttribute(idx, 1) };
   return (V3.cmodel[ci] = out);
 }
@@ -1376,8 +1442,11 @@ function makeSkin(geo, body, shoZ, GB) {
   for (const [s, z] of [['r', shoZ], ['l', -shoZ]]) {
     B[s + 'armR'] = bone(body, 0, 1.5, z); B[s + 'armU'] = bone(B[s + 'armR'], 0, 0, 0); B[s + 'armF'] = bone(B[s + 'armU'], 0, -SK_L1, 0);
     B[s + 'legR'] = bone(body, 0, 0.86, s === 'r' ? hz : -hz); B[s + 'legU'] = bone(B[s + 'legR'], 0, 0, 0); B[s + 'legS'] = bone(B[s + 'legU'], 0, -0.41, 0);
+    // 補助の骨（となり2本のまん中の向き。skinHalf が毎コマ決める）
+    B[s + 'shoH'] = bone(body, 0, 1.5, z); B[s + 'elbH'] = bone(B[s + 'armU'], 0, -SK_L1, 0);
+    B[s + 'hipH'] = bone(body, 0, 0.86, s === 'r' ? hz : -hz); B[s + 'kneH'] = bone(B[s + 'legU'], 0, -0.41, 0);
   }
-  const list = CHAR_MODEL.bones.map(n => B[n]);
+  const list = CHAR_MODEL.bones.concat(JH_BONES).map(n => B[n]);
   // glb の体：絵をはる。絵には陰が少し入っているので、陰の段は浅く（顔と同じ段）。破れ目の内側も見えるよう両面
   const mat = GB ? new THREE.MeshToonMaterial({ color: 0xbdbdbd, map: GB.tex, vertexColors: true, gradientMap: gradFace(), skinning: true, side: THREE.DoubleSide })
     : castMaterial('body',{skinning:true});
@@ -1465,6 +1534,19 @@ function skinSync(u, o, dt) {
     ease(LR, 30); ease(B[s + 'legS'], 32);   // 走りの速い動きに遅れない程度に
     LR.scale.setScalar(u.parts[s + 'leg'].lost ? 0.001 : 1);
   }
+  skinHalf(B);
+}
+// 補助の骨：肩は胴と上腕のまん中・ひじは上腕と前腕のまん中（股・ひざも同じ）。骨を直接いじったあと（隊員ビューア）にも呼ぶ
+const JH_I = new THREE.Quaternion(), JH_Q = new THREE.Quaternion();
+function skinHalf(B) {
+  if (!B.rshoH) return;
+  for (const s of ['r', 'l']) {
+    const R = B[s + 'armR'], LR = B[s + 'legR'];
+    B[s + 'shoH'].position.copy(R.position); B[s + 'shoH'].quaternion.copy(JH_I).slerp(JH_Q.copy(R.quaternion).multiply(B[s + 'armU'].quaternion), 0.5);
+    B[s + 'elbH'].quaternion.copy(JH_I).slerp(B[s + 'armF'].quaternion, 0.5);
+    B[s + 'hipH'].position.copy(LR.position); B[s + 'hipH'].quaternion.copy(JH_I).slerp(JH_Q.copy(LR.quaternion).multiply(B[s + 'legU'].quaternion), 0.5);
+    B[s + 'kneH'].quaternion.copy(JH_I).slerp(B[s + 'legS'].quaternion, 0.5);
+  }
 }
 function makeUnit(u) {
   const T = TEAMS[u.team], L = lookOf(u), g = new THREE.Group(), body = new THREE.Group(); g.add(body);
@@ -1472,7 +1554,7 @@ function makeUnit(u) {
   const GB0 = CHM && glbBody(L.ci);   // 設定画から作った3D（glb）があればそれ
   const HY = !!(GB0 && jerseyOn());   // 部隊のジャージ：体は CHAR_MODEL のジャージ、頭だけ glb（?glbbody=1 で glb の服のまま）
   const GB = HY ? null : GB0;
-  const shoZ = GB ? GB.sho : CHM ? jointShoulder(CHM,L.ci) : 0.3;   // 肩の横の位置（女の人は少しせまい）
+  const shoZ = GB ? GB.sho : CHM ? jointShoulder(CHM,L.ci) * (CHM.shoK || 1) : 0.3;   // shoK：体を太くした分だけ肩を外へ（BULK）   // 肩の横の位置（女の人は少しせまい）
   // 色は頂点ごとに持たせ、動く部分ごとに1つの形へまとめる（描く回数を少なく）
   const cel = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: V3.grad2 });
   const mats = [cel];
