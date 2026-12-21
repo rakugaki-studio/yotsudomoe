@@ -672,18 +672,39 @@ function bgmTick() {
 // ---- 毎フレーム：モード・音量・足音・かすめる弾・BGMの盛り上がり ----
 // 音が止まったままにならないように：(1) 画面が出ているのに止まっていたら（スマホで電話・読み上げのあとなど）起こし直す
 //  (2) どこかの音の計算がこわれて NaN が流れると、圧縮器がそのまま無音になる。2秒ごとに出口を見て、こわれていたら作り直す
+//  2026-12-21「途中で音がなくなったりする」で足した：(3) 'running' なのに音の時計が2.5秒進まない（イヤホンの抜きさし・出力の機器が変わったとき）
+//  → AudioContext ごと作り直す（sndRecreate） (4) 音を鳴らしているのに出口が6秒（3回続けて）まったく無音 → 出口を作り直す（圧縮器が止まったとき）
 function sndWatch() {
-  const ctx = SND.ctx; if (!ctx || document.hidden) return;
+  const ctx = SND.ctx; if (!ctx || document.hidden) { SND.ctT = 0; return; }
   const t = performance.now();
-  if (ctx.state !== 'running') { if (t - (SND.wakeT || 0) > 1500) { SND.wakeT = t; try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } return; }
+  if (ctx.state !== 'running') { SND.ctT = 0; if (t - (SND.wakeT || 0) > 1500) { SND.wakeT = t; try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } return; }
+  const offline = 'startRendering' in ctx;   // 動画の道具のにせの音（OfflineAudioContext）は見張らない
+  if (!offline) {
+    if (!SND.ctT || ctx.currentTime !== SND.ctLast) { SND.ctLast = ctx.currentTime; SND.ctT = t; }
+    else if (t - SND.ctT > 2500 && t - (SND.recT || -1e9) > 10000) { SND.recT = t; sndRecreate('clock stopped'); return; }
+  }
   if (!SND.mon || t - (SND.monT || 0) < 2000) return;
   SND.monT = t;
   const b = SND.monBuf || (SND.monBuf = new Float32Array(SND.mon.fftSize));
   SND.mon.getFloatTimeDomainData(b);
-  for (let i = 0; i < b.length; i += 4) if (!isFinite(b[i])) { sndRebuild(); return; }
+  let mx = 0;
+  for (let i = 0; i < b.length; i++) { const v = b[i]; if (!isFinite(v)) { sndRebuild('NaN'); return; } mx = Math.max(mx, Math.abs(v)); }
+  const c = SND.count || 0, played = c - (SND.monC ?? c); SND.monC = c;
+  const live = !offline && SND.mode === 'match' && !SND.mute && SND.vol.all > 0.05 && SND.vol.sfx > 0.05 && played >= 6 && !(S && S.paused);
+  SND.silent = live && mx === 0 ? (SND.silent || 0) + 1 : 0;
+  if (SND.silent >= 3) { SND.silent = 0; sndRebuild('silent'); }
 }
-function sndRebuild() {
-  const ctx = SND.ctx; console.warn('sound: output broke (NaN), rebuilding');
+// AudioContext ごと作り直す。古い時計の時刻（BGM の次の音・同じ音の間かく）も消す
+function sndRecreate(why) {
+  console.warn('sound: ' + why + ', new AudioContext');
+  for (const v of SND.act) voiceFree(v); SND.act.length = 0; SND.voices = 0;
+  if (SND.ambN) for (const s of SND.ambN.src) try { s.stop(); } catch (e) {}
+  try { SND.ctx.close(); } catch (e) {}
+  SND.ctx = null; SND.last = {}; BGM.next = 0; SND.ctT = 0; SND.monC = undefined; SND.silent = 0;
+  sndUnlock(); SND.rebuilt = (SND.rebuilt || 0) + 1;
+}
+function sndRebuild(why) {
+  const ctx = SND.ctx; console.warn('sound: output broke (' + (why || 'NaN') + '), rebuilding');
   try { SND.out.disconnect(); } catch (e) {}
   for (const v of SND.act) voiceFree(v); SND.act.length = 0; SND.voices = 0;
   if (SND.ambN) for (const s of SND.ambN.src) try { s.stop(); } catch (e) {}
@@ -779,9 +800,9 @@ function sndUnlock() {
       const ctx = SND.ctx = new AC({ latencyHint: 'balanced' });   // 少し長めのバッファ（ふつうは最短）：重い場面でも音が途切れにくい
       sndGraph(ctx);
       SND.ambN = buildAmb();
-      setInterval(bgmTick, 60);
+      if (!SND.bgmIv) SND.bgmIv = setInterval(bgmTick, 60);
     }
-    if (SND.ctx.state === 'suspended') SND.ctx.resume();
+    if (SND.ctx.state !== 'running' && SND.ctx.state !== 'closed') { const p = SND.ctx.resume(); if (p && p.catch) p.catch(() => {}); }   // iPhone の通知などのあとは 'interrupted'（前は 'suspended' だけ起こしていた）
     if (!SND.sayOk && 'speechSynthesis' in window) { SND.sayOk = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }   // iPhone：声は最初のタップの中で一度（無音で）鳴らしておかないと、あとで出ない
   } catch (e) { console.warn('sound', e); }
 }

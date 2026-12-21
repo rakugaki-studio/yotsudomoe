@@ -2325,8 +2325,13 @@ function syncUnit(u, o, show, dt) {
   const sw = LR_.h;   // 右のもも（前が＋）
   o.knee = { r: LR_.k, l: LL_.k }; o.kneeOn = !u.air;
   // 腰の高さ：もも 0.41m・すね 0.45m。低いほうの足が地面にとどく高さ＋記録で両足が浮いている分
-  const legV = L => 0.41 * Math.cos(L.h) + 0.45 * Math.cos(L.h - L.k);
+  //  2026-12-21（ユーザーが貼った理学療法士の記事「骨盤・脊柱から足の指まで」を取りこみ）：足首の真下ではなく「靴のいちばん低い所」を床にあてる。
+  //  足首の関節がないので、すねが前へ傾くとかかとが、うしろへ傾く（けり出し）とつま先が下がる。その分だけ腰を上げる（かかとが浮いて見える）
+  const SHOE_TOE = 0.13, SHOE_HEEL = 0.05;
+  const legV = L => { const s = L.h - L.k; return 0.41 * Math.cos(L.h) + 0.45 * Math.cos(s) + (s > 0 ? SHOE_HEEL : SHOE_TOE) * Math.sin(Math.abs(s)) * 0.85; };
   o.hipY = (Math.max(legV(LR_), legV(LL_)) - 0.86) + GR.lift;
+  //  骨盤の横の移動：体重がのった足の上へ（片足で立つ間のまん中でいちばん）。歩き 約24mm・走り 約12mm。足は床にとどめる（脚の角度で打ちけす）
+  o.sway = u.air ? 0 : (0.024 * (1 - runW) + 0.012 * runW) * Math.sin(2 * Math.PI * gp) * gm0 * clamp(sp / 0.8, 0, 1);
   // 脚の向き：動く方へ
   const yawT = u.air ? 0 : -clamp(rel2, -0.7, 0.7) * Math.min(1, sp / 0.8);
   o.legYaw = (o.legYaw || 0) + (yawT - (o.legYaw || 0)) * Math.min(1, (dt || 0) * 10);
@@ -2434,6 +2439,11 @@ function syncUnit(u, o, show, dt) {
     // 一歩ごとに体が上下（足が体の真下に来たときがいちばん低い）・着地でしずむ・止まっているときは息で少しだけ
     const bob = u.air ? 0 : o.hipY - 0.86 * (1 - Math.cos((o.landK || 0) * 0.5)) + breath*.002;
     o.body.position.y = bob - (u.air ? .082*pulse(launch,.118) : 0);
+    if (o.sway && !two) {   // 骨盤の横の移動（体の右＝右脚の側）。脚はつけねで逆へ回して、足を床の同じ所にとどめる
+      const sw = o.sway, a = Math.asin(clamp(sw / 0.86, -0.2, 0.2));
+      o.body.position.x = -Math.sin(u.ang) * sw; o.body.position.z = Math.cos(u.ang) * sw;
+      P.rleg.rotation.x += a; P.lleg.rotation.x += a;
+    }
   } else o.lean = o.body.rotation.z;
   for (const h of [o.hand, o.hand2, o.rifle]) { const w = h.children[0]; if (w && w.userData.anim) w.userData.anim(S.t, atk, dt); if (w && w.userData.spike) w.userData.spike(S.t - (u.thrT ?? -99)); }
   // ひじを曲げない腕（構え・振り・突き・鍔迫り合い）と、手の置き場をひじに合わせる
