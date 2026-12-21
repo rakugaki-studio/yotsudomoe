@@ -103,7 +103,6 @@ function padPlay(b, down, up, lx, ly, rx, ry, dt, now) {
 function padMenuMode() {
   if (LOAD.on || WARP.on) return false;
   for (const el of document.querySelectorAll('.screen')) if (!el.classList.contains('hide') && el.getClientRects().length) return true;   // position:fixed は offsetParent が null なので箱の有無で見る
-  const rn = document.getElementById('rotNote'); if (rn && !rn.classList.contains('hide')) return true;
   return !S;
 }
 const PAD_SEL = 'button, a[href], input, select, textarea, [data-v], [data-k], [tabindex], .chip';
@@ -111,7 +110,7 @@ function padTargets() {
   const out = [], seen = new Set();
   const cand = [...document.querySelectorAll(PAD_SEL)];
   // 指の形のカーソルになる物（onclick を JS でつけた b や div）。カーソルは子にも受けつがれるので、親が指の形でない物だけ
-  for (const el of document.querySelectorAll('.screen:not(.hide) *, #rotNote *')) if (!seen.has(el) && getComputedStyle(el).cursor === 'pointer' && !(el.parentElement && getComputedStyle(el.parentElement).cursor === 'pointer')) cand.push(el);
+  for (const el of document.querySelectorAll('.screen:not(.hide) *')) if (!seen.has(el) && getComputedStyle(el).cursor === 'pointer' && !(el.parentElement && getComputedStyle(el.parentElement).cursor === 'pointer')) cand.push(el);
   for (const el of cand) {
     if (seen.has(el)) continue; seen.add(el);
     if (el.disabled || el.closest('#touchUi, .hide, [hidden]') || (el.tabIndex < 0 && el.hasAttribute('tabindex'))) continue;

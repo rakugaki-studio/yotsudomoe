@@ -1,0 +1,159 @@
+/* 戦闘画面のタッチ操作。各中心座標と直径は tchApplyLayout で決める。 */
+body.touch #hud {
+  --l:env(safe-area-inset-left,0px); --r:env(safe-area-inset-right,0px);
+  --t:env(safe-area-inset-top,0px); --b:env(safe-area-inset-bottom,0px);
+}
+body.touch #hud #touchUi { padding:var(--t) var(--r) var(--b) var(--l); pointer-events:none }
+body.touch #hud #touchUi button[data-t] {
+  position:absolute; width:var(--d); height:var(--d); min-width:0; min-height:0;
+  margin:0; padding:0; right:auto; bottom:auto; border-radius:50%; box-sizing:border-box;
+  display:flex; align-items:center; justify-content:center; flex-direction:column;
+  gap:2px; white-space:nowrap; font-size:clamp(11px,calc(var(--d)*.23),15px);
+  line-height:1.1; font-weight:750; letter-spacing:-.025em;
+  color:#f5fcff; background:rgba(9,23,37,.63); border:1px solid #e2f4ff96;
+  text-shadow:0 1px 3px #05111d; box-shadow:0 1px 4px #00131f40,inset 0 0 0 3px #0e23332e;
+  touch-action:none; pointer-events:auto; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none;
+}
+body.touch #hud #touchUi button[data-t=fire] {
+  color:#082338; text-shadow:none; background:linear-gradient(#e4fbfff5,#84e0ffdf);
+  border:2px solid white; box-shadow:0 2px 7px #05152466,inset 0 0 0 3px #12688d47;
+}
+body.touch #hud #touchUi button[data-t=fire]::before {
+  content:""; width:32%; aspect-ratio:1; border-radius:50%; border:2px solid;
+  background:radial-gradient(circle,currentColor 0 16%,transparent 19%);
+  outline:1px solid transparent;
+}
+body.touch #hud #touchUi button[data-t=jump] { border-color:#ffdf9d; color:#ffefce; font-size:clamp(11px,calc(var(--d)*.19),14px) }
+body.touch #hud #touchUi button[data-t=jump]::before { content:""; width:18%; aspect-ratio:1; border:solid #ffdf9d; border-width:3px 3px 0 0; transform:translateY(23%) rotate(-45deg) }
+body.touch #hud #touchUi button[data-t=sub] { border:1.5px solid #90e4ff; background:#082b42bb }
+body.touch #hud #touchUi button[data-t=gear] { border-radius:32%; border-color:#95dfff }
+body.touch #hud #touchUi button[data-t]:is(.ready,.on) { border:2px solid #ffcc65; color:#ffda92; background:#3a2e20d9 }
+body.touch #hud #touchUi button[data-t].held { color:white; background:#036c95db; border:2px solid #ecfbff; box-shadow:0 0 0 4px #74e6ff66; text-shadow:none }
+body.touch #hud #tStick {
+  width:var(--ringD); height:var(--ringD); top:calc(100% - var(--restY)); left:var(--restX);
+  transform:translate(-50%,-50%); bottom:auto; background:#05152626;
+  border:1.5px solid #f3fbff80; pointer-events:none;
+  box-shadow:inset 0 0 0 5px #ffffff12;
+}
+body.touch #hud #tStick i {
+  width:40%; height:40%; left:30%; top:30%; border:1px solid #ffffffcb;
+  background:#e3f6ff9e; box-shadow:0 2px 6px #10213338;
+}
+body.touch #hud #tStick.moving { border-color:#a2ebff; background:#05274042 }
+body.touch #hud #tStick.moving i { background:#9be9ffda }
+body.touch #hud #radarBox:not(.big) { top:calc(var(--t) + 4px); right:calc(var(--r) + 4px); width:var(--mapD); padding:1px }
+body.touch #hud #status {
+  top:calc(4px + var(--t)); left:calc(5px + var(--l)); right:auto; bottom:auto; transform:none;
+  padding:3px 7px; gap:5px; border:0; border-radius:5px; background:#081a2acc;
+}
+body.touch #hud #bodyCv { width:24px; height:34px }
+body.touch #hud #stTxt { min-width:104px; font-size:10px; line-height:1.22 }
+body.touch #hud #stTxt .tr b { font-size:17px }
+body.touch #hud #stTxt .bar { height:5px; margin:2px 0 }
+body.touch #hud #stTxt .wt { display:none }
+body.touch #hud #oplog { top:calc(54px + var(--t)); left:calc(5px + var(--l)); width:min(31vw,208px) }
+body.touch #hud #oplog p { font-size:10px; padding:2px 4px; line-height:1.35; border-radius:3px }
+body.touch #hud #oplog p:not(:last-of-type) { display:none }
+body.touch #hud #top { top:calc(4px + var(--t)); transform-origin:top center }
+/* PC と同じ 4 列 × 2 段。ボタンとスティックの間に収まる幅は tchApplyLayout で決める。 */
+body.touch #hud #slots {
+  left:var(--gearX,50%); bottom:calc(5px + var(--b)); right:auto;
+  transform:translateX(-50%); width:var(--gearW, min(356px,96vw));
+  display:flex; flex-direction:column; gap:2px; pointer-events:none;
+}
+body.touch #hud #slots .srow {
+  display:grid; grid-template-columns:var(--handW,42px) repeat(4,minmax(0,1fr));
+  gap:2px; height:var(--gearH,33px); touch-action:none;
+}
+body.touch #hud #slots .srow .side {
+  width:auto; padding:0 3px; white-space:nowrap; justify-content:center; line-height:1.18;
+  font-size:var(--gearFont,11px); background:var(--pn); pointer-events:auto;
+}
+body.touch #hud #slots .srow .side small { display:block; font-size:9px }
+body.touch #hud #slots .srow .sl {
+  display:flex; flex-direction:column; align-items:stretch; justify-content:center;
+  width:auto; max-width:none; height:100%; min-width:0; padding:0 3px 2px;
+  border-radius:3px; pointer-events:auto; -webkit-tap-highlight-color:transparent;
+}
+body.touch #hud #slots .sl img { display:none }
+body.touch #hud #slots .sl i { display:block; font-size:10px; line-height:12px }
+body.touch #hud #slots .sl em { line-height:12px; top:calc(50% - 14px); right:3px; font-size:9px }
+body.touch #hud #slots .sl b { text-align:center; font-size:var(--gearFont,11px); line-height:14px; letter-spacing:-.04em }
+body.touch #hud #slots .sl:not(.empty):active { border-color:#fff; filter:brightness(1.25) }
+body.touch #hud #slots .sl.empty { pointer-events:none }
+body.touch #hud #ordPop { top:auto; bottom:calc(var(--b) + 84px); left:calc(var(--l) + 27vw); transform:none; flex-direction:column; gap:4px }
+body.touch #hud #ordPop button { min-height:40px }
+@media (orientation:landscape) and (max-width:735px) {
+  body.touch #hud #top { transform:translateX(-50%) scale(.81) }
+  body.touch #hud #oplog { width:25vw }
+}
+@media (orientation:landscape) and (max-width:602px) {
+  body.touch #hud #top { transform:translateX(-50%) scale(.68) }
+  body.touch #hud #bodyCv { display:none }
+}
+@media (orientation:portrait) {
+  body.touch #hud #radarBox:not(.big),body.touch #hud #status { top:calc(45px + var(--t)) }
+  body.touch #hud #oplog { top:calc(103px + var(--t)); width:47vw }
+  body.touch #hud #ordPop {
+    left:50%; top:calc(var(--t) + max(149px, var(--mapD) + 51px)); bottom:auto;
+    transform:translateX(-50%); flex-direction:row; gap:6px;
+  }
+  body.touch #hud #ordPop button { min-width:clamp(76px,25vw,104px); min-height:46px; border-radius:6px }
+  body.touch #hud:has(#ordPop:not(.hide)) :is(#booth,#locCap) { visibility:hidden }
+  body.touch #hud #top { left:50%; right:auto; transform:translateX(-50%) scale(.9); width:max-content }
+}
+.tchHelp { color:#bed4df; line-height:1.5; font-size:12px; margin:5px 0 }
+@media (orientation:portrait) and (max-width:355px) {
+  body.touch #hud #bodyCv { display:none }
+  body.touch #hud #top { transform:translateX(-50%) scale(.78) }
+}
+
+body.touch #hud #oplog p { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+body.touch #hud #oplog p:not(:last-of-type) { display:none }
+body.touch #hud #locCap {
+  top:calc(var(--t) + 58px); left:50%; transform:translateX(-50%);
+  pointer-events:none; text-align:center;
+}
+body.touch #hud #locCap :is(small,span) { display:none }
+body.touch #hud #locCap b { color:#fff; font-size:13px; text-shadow:0 1px 3px #000 }
+body.touch #hud #booth { top:calc(var(--t) + 36px) }
+body.touch #hud #ordPop { z-index:3 }
+body.touch #hud #radarBox.big { z-index:4 }
+body.touch #tEdit { top:calc(env(safe-area-inset-top,0px) + 4px); padding:5px; gap:4px }
+body.touch #tEdit button { min-height:36px; padding:5px 8px }
+body.touch #tEdit span { display:none }
+@media (orientation:portrait) {
+ body.touch #hud #booth { top:calc(var(--t) + max(149px, var(--mapD) + 51px)); width:calc(100% - 20px); left:10px; transform:none }
+ body.touch #hud #booth h4 { display:none }
+ body.touch #hud #booth p { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+ body.touch #hud #locCap { top:calc(var(--t) + max(178px, var(--mapD) + 80px)) }
+ body.touch #tEdit { top:30%; width:94vw }
+}
+@media (orientation:landscape) and (max-width:740px) {
+ body.touch #tEdit { width:54vw; left:41% }
+ body.touch #tEdit b { display:none }
+ body.touch #tEdit button { font-size:11px; padding:5px }
+}
+
+/* 出撃前と一時停止時にも指で押せる余白を確保 */
+body.touch #title .seg.modes { grid-template-columns:repeat(5,minmax(0,1fr)) }
+body.touch #title .seg.modes b { min-width:0; min-height:44px; padding-inline:0; white-space:nowrap }
+body.touch #pause .go button, body.touch .tchb button { min-height:40px }
+body.touch .tchp .tseg b { padding:10px 12px }
+body.touch .tchp input[type=range] { height:34px; width:min(180px,40vw) }
+@media(max-width:540px) {
+ body.touch #title .seg.modes b { font-size:clamp(9px,2.95vw,12px); letter-spacing:-.04em }
+}
+@media(orientation:landscape) and (max-height:350px) {
+ body.touch #title .seg.modes b { font-size:12px; gap:3px }
+}
+
+@media(orientation:landscape) and (max-height:360px) {
+ body.touch #title .ttl .th { min-height:60px }
+ body.touch #title h1 { font-size:min(36px,7vw) }
+ body.touch #title .deck>section { padding-block:9px }
+ body.touch #title .seg.modes b { flex-direction:row; padding-block:4px }
+ body.touch #title .seg.modes svg { width:16px; height:16px }
+ body.touch #title #msBtn { min-height:45px; padding-block:4px }
+ body.touch #title .tools button { padding-inline:7px }
+}

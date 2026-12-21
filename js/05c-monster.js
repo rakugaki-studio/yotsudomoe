@@ -635,25 +635,25 @@ function monDie(u, killer, why, g) {
 
 // ===== 人型の敵「残響」（最終波）=====
 // 町に残ったエーテルが隊員の形をとったもの。体はふつうの隊員（02-unit.js の人の当たり、06-render.js の人形）で、部位がとても固い。
-// ふつうのギア（太刀・突撃銃・障壁・跳板）は NPC の考え（04-ai.js）で使い、特殊ギアは bossTick が使う：
+// ふつうのギア（太刀・障壁・跳板）は NPC の考え（04-ai.js）で使い、特殊ギアは bossTick が使う：
 //  穿光：0.9秒ねらってから、壁ごしに一直線の光（ねらっている線が見える＝横へよければかわせる）
 //  重界：落ちる所に輪が出て、4.5秒のあいだ中の人を引き寄せて遅くし、少しずつ傷
-//  影分け：自分の影を2体出す（弱い・14秒で消える）。エーテルが7割を切ってから
+//  影分け：太刀だけを持つ自分の影を2体出す（弱い・14秒で消える）。エーテルが7割を切ってから
 //  瞬斬：相手のうしろへ跳んで斬る（0.25秒のすき＝受け・はじきはできる）
 // エーテルが半分を切ると「第二段階」：特殊ギアの間隔が短くなる
-const BOSS = { tr: 520, part: { head: 3, torso: 3.4, rarm: 2.6, larm: 2.6, rleg: 2.6, lleg: 2.6 },
+const BOSS = { tr: 360, partHP: { head: 40, torso: 170 }, limbScale: 1.3,
   beam: { cd: 8, ch: 0.9, lock: 0.62, dmg: 34, rng: 95, w: 0.4 }, well: { cd: 13, r: 7, t: 4.5, pull: 3.4, dps: 6, delay: 0.8 },
   clone: { cd: 22, n: 2, life: 14 }, blink: { cd: 7, rng: 28, dmg: 30, delay: 0.25 } };
 function makeBoss() {
-  const u = new Unit(1, '残響', 'allround', ['tachi', 'juu', null, null], ['shield', 'tobiita', null, null], BOSS.tr);
+  const u = new Unit(1, '残響', 'attacker', ['tachi', null, null, null], ['shield', 'tobiita', null, null], BOSS.tr);
   aiInit(u); u.ai.skill = 1;
   u.boss = { cdB: 5, cdW: 9, cdK: 6, cdS: 4, ph: 1, beam: null, downed: false };
-  for (const p of PARTS) { const hp = Math.round(PART_HP[p] * BOSS.part[p]); Object.assign(u.parts[p], { hp, max: hp }); }
+  for (const p of PARTS) { const hp = BOSS.partHP[p] ?? Math.round(PART_HP[p] * BOSS.limbScale); Object.assign(u.parts[p], { hp, max: hp }); }
   activate(u, 'm', 0); activate(u, 's', 0);
   return u;
 }
 function makeClone(b) {
-  const u = new Unit(1, '残響の影', 'gunner', ['juu', null, null, null], [null, null, null, null], 40);
+  const u = new Unit(1, '残響の影', 'attacker', ['tachi', null, null, null], [null, null, null, null], 40);
   aiInit(u); u.ai.skill = 0.8;
   u.clone = { t1: S.t + BOSS.clone.life, owner: b };
   for (const p of PARTS) { const hp = Math.round(PART_HP[p] * 0.6); Object.assign(u.parts[p], { hp, max: hp }); }
@@ -729,7 +729,7 @@ function bossTick(u, dt) {
       c.x = p.x; c.y = p.y; c.ang = u.ang; c.ai.lp = { x: c.x, y: c.y }; S.units.push(c);
       addFx({ k: 'bblink', x: c.x, y: c.y, z: c.z });
     }
-    for (const t of humanTeams()) opMsg('残響が影分けを使った。影は弱いが撃ってくる（14秒で消える）', 'warn', 'bclone', 8, t);
+    for (const t of humanTeams()) opMsg('残響が影分けを使った。影は太刀で攻めてくる（14秒で消える）', 'warn', 'bclone', 8, t);
   }
   if (B.cdS <= 0 && d > 5 && d < BOSS.blink.rng && !u.lock && !e.heldBy) {   // 瞬斬
     const bk = e.ang + Math.PI;

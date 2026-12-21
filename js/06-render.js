@@ -2829,6 +2829,20 @@ function render(dt) {
     if (show) shown.add(u);
     if (u.mon) { monSync(u, o, show, dt); continue; }
     syncUnit(u, o, show, dt);
+    if (IN.touch && show && o.parts && o.parts.eyelids) {
+      // 小さく映る頭部だけ、二重描画する輪郭線と細かい表情を順に省略。拡大時は戻す。
+      const cam = V3.cam, dist = Math.max(0.1,cam.position.distanceTo(o.g.position));
+      const px = 0.15 * innerHeight * cam.projectionMatrix.elements[5] / dist;
+      const level = V3.quality === 'high' || R.scope || IN.zoom || px > 14 ? 0 : px > 5 ? 1 : 2;
+      if (level !== o.touchHeadLevel) {
+        o.touchHeadLevel = level;
+        for (const m of o.parts.head.children) {
+          if (m.name === 'Vanguard.Eyes' || m.name === 'Vanguard.Expression') m.visible = level < 2;
+          if (m.name.startsWith('Vanguard.')) for (const child of m.children)
+            if (child.material === V3.ink2) child.visible = level === 0;
+        }
+      }
+    }
   }
   updateFeet(shown);
   hbSync();

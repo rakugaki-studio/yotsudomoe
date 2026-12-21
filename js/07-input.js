@@ -55,11 +55,17 @@ function actionsFrom(u, A) {
   const [ax, ay] = aimPoint(u);
   if (P.KeyQ) useGear(u, 'm', ax, ay, true);
   if (P.KeyE) useGear(u, 's', ax, ay, true);
-  if (P.Space) doJump(u, (u.mvx || u.mvy) ? Math.atan2(u.mvy, u.mvx) : null);   // ジャンプ：移動キーの向きへステップの速さで飛び出す（キーなしは真上）
+  if (P.Space) {
+    const [x,y] = IN.touch && u === S.player ? localInput().mv : [u.mvx,u.mvy];
+    doJump(u, (x || y) ? Math.atan2(y,x) : null);
+  }   // ジャンプ：移動キーの向きへステップの速さで飛び出す（キーなしは真上）
   if (!u.lock) for (const [b, side] of [['Mouse0', 'm'], ['Mouse2', 's']]) if (P[b] && (u.gear(side) === 'shield' || u.gear(side) === 'kaeba')) useGear(u, side, ax, ay, false);   // 押した瞬間だけ（押しっぱなしでは切りかえ続けない）
   if (P.Bail && !tryBail(u)) say('緊急離脱できない：' + u.bailWhy);
 }// この端末の操作（移動はカメラの向きで直したあと）。INP = { mv:[mx,my], fire:[メイン,サブ], guard }
-function localInput() {
+function localInput(consumeTap = false) {
+  // 描画と描画の間に離したタップも、シミュレーションか送信で一度拾う。
+  const fire = IN.fireHold || IN.tapFire, sub = IN.subHold || IN.tapSub;
+  if (consumeTap) IN.tapFire = IN.tapSub = false;
   const K = IN.keys;
   let fw = (K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0);
   let st = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
@@ -71,13 +77,13 @@ function localInput() {
   const l = Math.hypot(mx, my);
   if (l > 1) { mx /= l; my /= l; }
   // 刃で受ける：G（スマホは「受け」）を押している間だけ。持っているだけでは受けない
-  return { mv: [mx, my], fire: [!!(IN.touch ? IN.fireHold : IN.md[0]) || !!(pd && pd.fire), !!(IN.touch ? IN.subHold : IN.md[2]) || !!(pd && pd.sub)],
+  return { mv: [mx, my], fire: [!!(IN.touch ? fire : IN.md[0]) || !!(pd && pd.fire), !!(IN.touch ? sub : IN.md[2]) || !!(pd && pd.sub)],
     guard: !!(IN.touch ? IN.guardHold : K.KeyG) || !!(pd && pd.guard) };
 }
 // 毎ステップ：移動・向き・押しっぱなしの攻撃（この端末の自分）
 function playerControl(u, dt) {
   recoilTick(dt);
-  const inp = localInput();
+  const inp = localInput(true);
   const asM = assistTarget(u, 'm'), asS = assistTarget(u, 's');
   IN.asNear = !!(asM || asS);
   controlFrom(u, inp, dt, [asM, asS]);
@@ -105,7 +111,7 @@ function controlFrom(u, inp, dt, as) {
 // ===== 操作：肩ごし視点。マウスで見回し（ポインターロック）、WASDはカメラの向きに対して動く =====
 const IN = { keys: {}, pressed: {}, md: [false, false, false], mp: [false, false, false], wireHeld: { m: false, s: false }, touch: false, locked: false, drag: false, dragT: -9,
   yaw: 0, pitch: 0.12, zoom: false, stick: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, look: { id: null, x: 0, y: 0 },
-  fireHold: false, subHold: false, bailHold: 0, btnLook: new Map(), phys: new Set() };   // phys：いま押している本物のキー・マウスのボタン（07i-keymap.js が論理キーへ置きかえる）
+  tapFire: false, tapSub: false, fireHold: false, subHold: false, bailHold: 0, btnLook: new Map(), phys: new Set() };   // phys：いま押している本物のキー・マウスのボタン（07i-keymap.js が論理キーへ置きかえる）
 
 function look(dx, dy) {
   const k = (R.scope ? V3.cam.fov / 62 * 1.1 : IN.zoom ? 0.4 : 1) * (IN.asNear ? ASSIST.fric : 1);   // スコープ中は画角に合わせて細かく。アシストの近くでは少しねばる
@@ -134,7 +140,7 @@ function clearControls() {
   IN.btnLook.clear(); IN.look.id = IN.stick.id = null;
   IN.stick.x = IN.stick.y = 0;
   IN.wireHeld.m = IN.wireHeld.s = false;
-  const stick = document.querySelector('#tStick i'); if (stick) stick.style.transform = '';
+  tchRelease();
 }
 function initInput() {
   addEventListener('keydown', e => {
@@ -180,26 +186,12 @@ function initInput() {
   cv.addEventListener('touchmove', touchMove, { passive: false });
   cv.addEventListener('touchend', touchEnd, { passive: false });
   cv.addEventListener('touchcancel', touchEnd, { passive: false });
-  document.querySelectorAll('#touchUi button').forEach(b => {
-    const t = b.dataset.t, aim = t === 'fire' || t === 'sub';   // 撃つ・サブは押した指を滑らせると視点も動く
-    b.addEventListener('touchstart', e => {
-      e.preventDefault(); if (tchEditing()) return;
-      for (const c of e.changedTouches) { if (aim) IN.btnLook.set(c.identifier, { x: c.clientX, y: c.clientY, t: performance.now() }); if (t === 'gear') gswStart(c); }
-      touchBtn(t, true);
-    }, { passive: false });
-    const end = e => {
-      e.preventDefault();
-      for (const c of e.changedTouches) { IN.btnLook.delete(c.identifier); if (t === 'gear' && !tchEditing()) gswEnd(c); }
-      if (!tchEditing()) touchBtn(t, false);
-    };
-    b.addEventListener('touchend', end, { passive: false });
-    b.addEventListener('touchcancel', end, { passive: false });
-  });
+  tchBindButtons();
   document.addEventListener('touchmove', e => {
     if (!IN.btnLook.size) return;
     for (const c of e.changedTouches) {
       const p = IN.btnLook.get(c.identifier); if (!p) continue;
-      const now = performance.now(); touchLook(c.clientX - p.x, c.clientY - p.y, now - p.t);
+      const now = e.timeStamp; touchLook(c.clientX - p.x, c.clientY - p.y, now - p.t);
       p.x = c.clientX; p.y = c.clientY; p.t = now;
     }
   }, { passive: false });
@@ -230,35 +222,34 @@ function enableTouch() {
 function touchStart(e) {
   e.preventDefault(); enableTouch();
   if (tchEditing()) return;
-  const now = performance.now();
+  const now = e.timeStamp;
   for (const t of e.changedTouches) {
-    if (t.clientX < R.W / 2 && IN.stick.id === null) IN.stick = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0, restT: now, fl: false };
-    else if (IN.look.id === null) IN.look = { id: t.identifier, x: t.clientX, y: t.clientY, t: now };
+    if (t.clientX < innerWidth / 2) {
+      if (IN.stick.id !== null) continue;
+      IN.stick = { id:t.identifier, ox:t.clientX, oy:t.clientY, x:0, y:0 };
+      tchStickMove(IN.stick,t);
+    } else if (IN.look.id === null) IN.look = { id: t.identifier, x: t.clientX, y: t.clientY, t: now };
   }
 }
 function touchMove(e) {
   e.preventDefault();
   if (tchEditing()) return;
-  const now = performance.now();
+  const now = e.timeStamp;
   for (const t of e.changedTouches) {
-    if (t.identifier === IN.stick.id) {
-      const st = IN.stick, dx = t.clientX - st.ox, dy = t.clientY - st.oy, l = Math.hypot(dx, dy), k = l > 50 ? 50 / l : 1;
-      st.x = dx * k / 50; st.y = dy * k / 50;
-    }
+    if (t.identifier === IN.stick.id) tchStickMove(IN.stick,t);
     if (t.identifier === IN.look.id) { touchLook(t.clientX - IN.look.x, t.clientY - IN.look.y, now - IN.look.t); IN.look.x = t.clientX; IN.look.y = t.clientY; IN.look.t = now; }
   }
-  const s = document.querySelector('#tStick i');
-  if (s) s.style.transform = `translate(${IN.stick.x * 34}px,${IN.stick.y * 34}px)`;
 }
 function touchEnd(e) {
   for (const t of e.changedTouches) {
-    if (t.identifier === IN.stick.id) { IN.stick = { id: null, ox: 0, oy: 0, x: 0, y: 0 }; const s = document.querySelector('#tStick i'); if (s) s.style.transform = ''; }
+    if (t.identifier === IN.stick.id) { IN.stick = { id: null, ox: 0, oy: 0, x: 0, y: 0 }; tchStickReset(); }
     if (t.identifier === IN.look.id) IN.look = { id: null, x: 0, y: 0 };
   }
 }
 function touchBtn(k, down) {
-  if (k === 'fire') { IN.fireHold = down; if (down) IN.mp[0] = true; }
-  if (k === 'sub') { IN.subHold = down; if (down) IN.mp[2] = true; }
+  if (k === 'fire' && down && S && S.player && !S.player.gear('m')) { gearCycle('m',1); return; }
+  if (k === 'fire') { IN.fireHold = down; if (down) IN.tapFire = IN.mp[0] = true; }
+  if (k === 'sub') { IN.subHold = down; if (down) IN.tapSub = IN.mp[2] = true; }
   if (k === 'bail') IN.keys.KeyB = down;
   if (k === 'guard') IN.guardHold = down;   // 刃で受ける（押している間）
   if (k === 'zoom' && down) IN.zoom = !IN.zoom;

@@ -643,19 +643,6 @@ body.tsolo #touchUi::after { content: '試合の画面のボタンの位置で�
   .lmem .tn { display: none; }
   .lob .cfg label { width: 100%; }
 }
-/* スマホの縦持ち：横向きにしてもらう知らせ（07g-landscape.js） */
-#rotNote { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(6,10,16,.94); color: var(--tx); text-align: center; padding: 24px; }
-#rotNote.hide { display: none; }
-#rotNote .rn { max-width: 300px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-#rotNote svg { width: 96px; height: 96px; }
-#rotNote .ph1 { fill: none; stroke: var(--tx2); stroke-width: 2.5; stroke-dasharray: 4 3; }
-#rotNote .ph2 { fill: rgba(98,211,191,.12); stroke: var(--op); stroke-width: 3; animation: rnTurn 2.2s ease-in-out infinite; transform-origin: 32px 38px; }
-#rotNote .ar { fill: none; stroke: var(--acc); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-#rotNote b { font-size: 18px; letter-spacing: .05em; }
-#rotNote small { font-size: 12px; color: var(--tx2); line-height: 1.6; }
-#rotNote button { margin-top: 10px; background: none; border: 1px solid var(--ln); color: var(--tx2); font: inherit; font-size: 12px; padding: 8px 14px; }
-@keyframes rnTurn { 0%, 30% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0deg); } }
-@media (prefers-reduced-motion: reduce) { #rotNote .ph2 { animation: none; } }
 
 /* ===== コントローラー（07h-pad.js）：えらんでいる物の枠・一時停止の操作の一覧 ===== */
 .padFocus { outline: 2px solid var(--acc) !important; outline-offset: 2px; }

@@ -179,7 +179,7 @@ function netHostInput(mem, o) {
 }
 // 参加者：送る操作を作る
 function netInMsg(u) {
-  const inp = localInput(); syncAimIn(u);
+  const inp = localInput(true); syncAimIn(u);
   const A = u.aimIn || {};
   const aim = { x: netR2(netFin(A.x, u.x)), y: netR2(netFin(A.y, u.y)), h: netR2(netFin(A.h, 1.3)), d: netR2(netFin(A.d, 0)), solid: A.solid ? 1 : 0,
     vx: netR2(netFin(A.vx, 1)), vz: netR2(netFin(A.vz, 0)), yaw: Math.round(netFin(A.yaw, 0) * 1000) / 1000, pitch: Math.round(netFin(A.pitch, 0) * 1000) / 1000, sc: A.scope ? 1 : 0 };

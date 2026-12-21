@@ -455,7 +455,9 @@ function buildHow() {
    <tr><td>G</td><td>味方を集める</td><td>B 長押し</td><td>緊急離脱</td></tr>
    <tr><td>M</td><td>地図を大きく</td><td>Esc</td><td>マウスを離す（一時停止）</td></tr>
   </table>
-  <p>スマホ：左半分をなぞって移動（なぞりながら「ジャンプ」でその向きへ飛び出す）、右半分をなぞって見回し。「撃つ」「サブ」は押したまま指を滑らせると、撃ちながら狙いを動かせます。ギアは下の枠をタップするか、「ギア」の帯を上下になぞる（メイン）・左右になぞる（サブ）。作戦図はタップで大きく、もう一度タップかスマホの「戻る」で閉じる。「停止」で一時停止。視点の速さ・加速・エイムアシストの強さはタイトルと一時停止の画面で変えられ、一時停止の画面の「ボタンの配置を変える」でボタンを好きな所へ動かせます。</p>
+  <p><b>スマホの操作</b>　縦持ち・横持ちのどちらでも遊べます。試合中に端末を回すと、向きに合わせて画面とボタン配置が切り替わります。左半分に触れて移動し、右半分をなぞって見回します。移動中に「ジャンプ」でその方向へ飛び出せます。攻撃・サブ・ジャンプ・受けは、押したまま指を滑らせると向きも変えられます。</p>
+  <p><b>ギアの切り替え</b>　画面下の8枠から使いたいギアをタップします。水色の枠をもう一度タップすると解除できます。左端の「メイン」「サブ」はタップで順送り、長押しで解除できます。「ギア」を上下になぞるとメイン、左右になぞるとサブが前後に切り替わります。</p>
+  <p>作戦図はタップで拡大し、もう一度タップかスマホの「戻る」で閉じます。「停止」で一時停止。視点の速さ・加速・エイムアシストはタイトルの「設定」と一時停止画面で調整できます。「ボタンの配置を変える」で位置と大きさを変更し、横持ちと縦持ちで別々に保存できます。</p>
   <div class="go"><button id="howClose" class="main">とじる</button></div></div>`;
   $('#howClose').onclick = () => $('#how').classList.add('hide');
   const sheet=$('#how .how'), tabs=document.createElement('nav'), body=document.createElement('div');
@@ -541,7 +543,7 @@ function lineup() {
 // ===== 試合開始 =====
 // cont：1対1の次の本（前の本の設定をそのまま使う）
 function startGame(demo, cont, build) {   // build：newMatch のかわりに試合を組む関数（オンラインの参加者）
-  if (!demo && typeof landTry === 'function') landTry();   // スマホ：全画面にして横に固定（ボタンを押した中でないとできない。07g-landscape.js）
+  if (!demo && typeof landTry === 'function') landTry();   // スマホでの全画面化。縦横は端末に合わせる
   clearControls(); IN.recoil = 0; acc = hudAcc = 0;
   $('#impact').hidden = $('#bearing').hidden = true; $('#radarBox').classList.remove('big');
   $('#toast').classList.remove('on');
@@ -758,8 +760,34 @@ function buildSlots() {
     u.slots[side].map((g, i) => `<div class="sl${g ? '' : ' empty'}" data-side="${side}" data-i="${i}"><i>${keys[side][i]}</i>${g?`<img alt="" src="${gearIcon(g)}">`:''}<b>${g ? GEARS[g].nm : '―'}</b><em></em><u></u></div>`).join('') + '</div>').join('');
   el.querySelectorAll('.sl').forEach(d => {
     const go = e => { e.preventDefault(); if (!S.player || !S.player.alive) return; const r = pickGear(S.player, d.dataset.side, +d.dataset.i); if (r) toast(r); };
-    d.addEventListener('touchstart', go, { passive: false });
+    // タッチは指を離した時に、下の行ごとの処理で確定する。
+    d.addEventListener('touchstart', e => { if (!IN.touch) go(e); }, { passive: false });
     d.addEventListener('mousedown', go);
+  });
+  el.querySelectorAll('.srow').forEach((row,i) => {
+    const side = i ? 's' : 'm';
+    let press = null;
+    row.addEventListener('touchstart', e => {
+      if (!IN.touch || tchEditing()) return;
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      const slot = t.target.closest('.sl');
+      press = { id:t.identifier, x:t.clientX, y:t.clientY, time:e.timeStamp, slot };
+    },{ passive:false });
+    row.addEventListener('touchcancel', () => { press = null; });
+    row.addEventListener('touchend', e => {
+      const u = S && S.player, t = e.changedTouches[0];
+      if (!press || press.id !== t.identifier) return;
+      const p = press; press = null;
+      if (!IN.touch || tchEditing() || !u || !u.alive || S.over || S.paused || Math.hypot(t.clientX-p.x,t.clientY-p.y)>18) return;
+      if (p.slot) {
+        const index = +p.slot.dataset.i;
+        if (!u.slots[side][index]) return;
+        const msg = pickGear(u, side, index);
+        if (msg) toast(msg);
+      } else if (e.timeStamp-p.time >= 450 && u.act[side] >= 0) pickGear(u,side,u.act[side]);
+      else gearCycle(side,1);
+    });
   });
 }
 // いま使えるキーだけを短く出す（ギアを切りかえるたびに変わる）
@@ -805,6 +833,10 @@ keyHint.last = '';
 function touchVis(u) {
   if (!IN.touch) return;
   const gm = u.gear('m'), gs = u.gear('s');
+  const attack = document.querySelector('#touchUi [data-t="fire"]');
+  const verb = !gm ? '装備' : GEARS[gm].type === 'melee' ? '斬る' : gm === 'shield' ? '盾' : gm === 'ito' ? '張る' : '撃つ';
+  if (attack && attack.textContent !== verb) attack.textContent = verb;
+  document.querySelector('#touchUi [data-t="zoom"]').classList.toggle('on',!!IN.zoom);
   const vis = {
     sub: !!gs,
     zoom: [gm, gs].some(g => g && GEARS[g].type === 'snipe'),
@@ -1410,7 +1442,7 @@ function frameBody(now) {
   if (LOAD.on) { if (S && !S.sim) { try { loadStep(now, dt); } catch (e) { console.error(e); loadEnd(); } } else loadEnd(); return; }
   if (WARP.on) { if (S && !S.sim) { try { const d = warpStep(dt); updateCamera(d); render(d); } catch (e) { console.error(e); warpEnd(); } } else WARP.on = false; return; }
   if (S && !S.sim) dynRes(dt);
-  if (typeof landTick === 'function') landTick();   // スマホの縦持ち：横向きの知らせ（07g-landscape.js）
+  if (typeof landTick === 'function') landTick();   // 横向き専用リンクの表示更新
   const cine = now < (R.cineUntil || 0), slow = cine && !(S && S.net) ? 0.3 : 1;   // オンラインは黒帯だけで、時間はゆっくりにしない
   if (cine !== frame.cine) { frame.cine = cine; document.body.classList.toggle('cine', cine); }
   if (S && !S.sim) {
@@ -1554,7 +1586,7 @@ else {
     for (const k of ['foe', 'dummy']) if (Q.get(k)) CFG[k] = Q.get(k); for (const k of ['bo', 'dn', 'rdur', 'inf']) if (Q.get(k)) CFG[k] = +Q.get(k);   // ?quick=1&mode=duel|practice
     startGame(Q.get('quick') === 'demo');
   }
-  if (Q.get('touch')) enableTouch();
+  if (Q.get('touch') || (tchDevice() && !Q.has('studio'))) enableTouch();
   if (Q.get('map')) $('#radarBox').classList.add('big');
   if (Q.get('tsets')) {   // 確認用：?tsets=手順（s=保存 e=ギアを変える c=設定を開く d=消す r=名前 o=音の画面 数字=そのセットを使う）
     for (const ch of Q.get('tsets')) {
