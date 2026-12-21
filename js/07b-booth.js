@@ -77,7 +77,8 @@ function cast(kind, v, pri, cool) {
   if (S.net === 'host' && !CAST_LOCAL.has(kind) && typeof netEvAll === 'function') netEvAll(['cs', lines, pri ? 1 : 0]);
 }
 function boothReset() {
-  BOOTH.q = []; BOOTH.shown = []; BOOTH.next = 0; BOOTH.idleT = 0; BOOTH.said = {};
+  BOOTH.q = []; BOOTH.shown = []; BOOTH.next = 0; BOOTH.idleT = 0; BOOTH.said = {}; BOOTH.hideAt = 0;
+  document.getElementById('booth')?.classList.remove('on');
   const el = document.querySelector('#booth .lines'); if (el) el.innerHTML = '';
 }
 function boothTick(dt) {
@@ -97,7 +98,11 @@ function boothTick(dt) {
     BOOTH.idleT = 0;
     const el = document.querySelector('#booth .lines');
     if (el) el.innerHTML = BOOTH.shown.map((x, i, a) => `<p class="${x.who}${i === a.length - 1 ? ' now' : ''}"><b>${CASTERS[x.who].role}</b><span>${x.txt}</span></p>`).join('');
+    // スマホ：字幕のように1行ずつ出して、読み終わるころに消す（2026-12-22「スマホ版での実況解説の表示が邪魔」）
+    BOOTH.hideAt = now + Math.min(4.2, 2.2 + l.txt.length * 0.07);
+    document.getElementById('booth')?.classList.add('on');
   }
+  if (IN.touch && BOOTH.hideAt && now > BOOTH.hideAt && !S.paused) { BOOTH.hideAt = 0; document.getElementById('booth')?.classList.remove('on'); }
 }
 
 // ===== 画面中央の知らせ（離脱・全滅など）=====
