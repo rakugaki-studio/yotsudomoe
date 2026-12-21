@@ -2630,7 +2630,8 @@ function updateCamera(dt) {
   const vx = Math.cos(pitch) * Math.cos(yaw), vy = -Math.sin(pitch), vz = Math.cos(pitch) * Math.sin(yaw);
   const rx = -Math.sin(yaw), rz = Math.cos(yaw);
   const tall = R.H > R.W;
-  let dist = me ? (tall ? 6 : 4.6) : 9.5;
+  // スマホは画面が小さいので、カメラを少し近づけて自分の隊員を大きく（2026-12-22「スマホ版ではキャラを若干大きく」）
+  let dist = me ? (tall ? (IN.touch ? 5.1 : 6) : (IN.touch ? 3.9 : 4.6)) : 9.5;
   const sideOff = me ? 0.85 : 0;
   // 建物にめりこまない
   const hx = -vx * dist + rx * sideOff, hz = -vz * dist + rz * sideOff, hl = Math.hypot(hx, hz);

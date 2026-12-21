@@ -839,7 +839,7 @@ function touchVis(u) {
   document.querySelector('#touchUi [data-t="zoom"]').classList.toggle('on',!!IN.zoom);
   const vis = {
     sub: !!gs,
-    zoom: [gm, gs].some(g => g && GEARS[g].type === 'snipe'),
+    zoom: true,   // 2026-12-22「スマホ版でも視野拡大のボタン」：PC の C と同じ拡大をいつでも（狙撃銃はスコープ）
     optm: !!(gm && GEARS[gm].opt) || !!compOf(u),
     split: [gm, gs].some(g => g && GEARS[g].type === 'shoot'),
     route: u.has('kyoku'),
